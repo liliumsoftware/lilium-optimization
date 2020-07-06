@@ -4,7 +4,7 @@
 
     <groupId>com.github.liliumsoftware</groupId>
     <artifactId>lilium-optimization</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>lilium-optimization</name>
     <description>Vehicle-routing and plan-optimization heuristics for Java</description>
 
