@@ -4,6 +4,7 @@ import com.github.liliumsoftware.optimization.domain.TrackableCategory;
 import com.github.liliumsoftware.optimization.support.CapacityRules;
 import com.github.liliumsoftware.optimization.support.PlanInvariants;
 import com.github.liliumsoftware.optimization.support.SpeedAwareAssignment;
+import com.github.liliumsoftware.optimization.support.TestAlternativeFinder;
 import com.github.liliumsoftware.optimization.support.TestAssignment;
 import com.github.liliumsoftware.optimization.support.TestInfiniteAssignment;
 import com.github.liliumsoftware.optimization.support.TestNode;
@@ -465,6 +466,25 @@ class TrackableAssignmentTest {
         assertThat(other.getTrackable()).isEqualTo(unit(assignment.getTrackables(), "T2#0"));
         assertThat(assignment.assign(List.of(other), plans)).as("the only unit is already in use").isFalse();
         assertThat(plans.get(0).getTrackable()).isNull();
+    }
+
+    @Test
+    void alternativeFinderListsInterchangeableResourcesExcludingItself() {
+        TestTrackable target = new TestTrackable("A", 5);
+        TestAlternativeFinder finder = new TestAlternativeFinder(List.of(
+                target, new TestTrackable("B", 5), new TestTrackable("C", 9)));
+
+        assertThat(finder.getAlternatives(target)).containsExactly("B");
+        assertThat(finder.getAlternatives(new TestTrackable("D", 1))).isEmpty();
+    }
+
+    @Test
+    void alternativeFinderExcludesEveryResourceSharingTheGivenCode() {
+        TestAlternativeFinder finder = new TestAlternativeFinder(List.of(
+                new TestTrackable("A", 5), new TestTrackable("A", 5)));
+
+        assertThat(finder.getAlternatives(new TestTrackable("A", 5)))
+                .as("identity is by code, so same-code units are never their own alternative").isEmpty();
     }
 
     @Test
