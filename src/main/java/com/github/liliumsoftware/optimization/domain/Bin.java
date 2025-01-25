@@ -1,5 +1,7 @@
 package com.github.liliumsoftware.optimization.domain;
 
+import com.github.liliumsoftware.optimization.packing.BinPacking;
+
 /**
  * A rectangular box to be packed into a {@link Container}. Like {@link Trackable}, a single {@code Bin}
  * whose {@link #getStackCount()} allows it can be materialized into indexed copies during packing.
@@ -30,7 +32,7 @@ public interface Bin<B extends Bin<B>> {
     B copy();
 
     /**
-     * Index of this copy within a multi-bin group. Packing numbers the copies {@code 0 .. n-1}; a
+     * Index of this copy within a multi-bin group. {@link BinPacking#getCount} numbers the copies {@code 0 .. n-1}; a
      * bin that was never expanded reports {@code 0}, the index of the first copy.
      */
     default int getIndex() {
