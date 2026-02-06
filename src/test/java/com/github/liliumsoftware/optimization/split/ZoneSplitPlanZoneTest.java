@@ -57,7 +57,7 @@ class ZoneSplitPlanZoneTest {
         List<List<TestPlan>> groups = new ZoneSplitAlgorithm<>(calculation(ownZonesAreNeighbours()), 4).groups(plans);
 
         assertThat(groups).hasSize(1);
-        assertThat(groups.get(0)).containsExactly(plans.get(0), plans.get(1));
+        assertThat(groups.getFirst()).containsExactly(plans.get(0), plans.get(1));
     }
 
 }
