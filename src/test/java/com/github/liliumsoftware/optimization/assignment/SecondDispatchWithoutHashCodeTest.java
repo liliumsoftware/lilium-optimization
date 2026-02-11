@@ -26,8 +26,8 @@ class SecondDispatchWithoutHashCodeTest {
         Vans vans = new Vans(List.of(new Van("V"), new Van("W")));
         Run morning = new Run("morning", false);
         Run noon = new Run("noon", false);
-        morning.van = vans.getTrackables().get(0).copy();
-        noon.van = vans.getTrackables().get(0).copy();
+        morning.van = vans.getTrackables().getFirst().copy();
+        noon.van = vans.getTrackables().getFirst().copy();
         assertThat(morning.van).isEqualTo(noon.van).isNotSameAs(noon.van);
         assertThat(morning.van.hashCode()).as("the fixture must not define hashCode").isNotEqualTo(noon.van.hashCode());
 
@@ -42,8 +42,8 @@ class SecondDispatchWithoutHashCodeTest {
         Vans vans = new Vans(List.of(new Van("V")));
         Run morning = new Run("morning", false);
         Run noon = new Run("noon", false);
-        morning.van = vans.getTrackables().get(0).copy();
-        noon.van = vans.getTrackables().get(0).copy();
+        morning.van = vans.getTrackables().getFirst().copy();
+        noon.van = vans.getTrackables().getFirst().copy();
         vans.secondDispatchOnly(List.of(morning, noon));
         Run first = new Run("first", true);
         Run second = new Run("second", true);
@@ -96,7 +96,7 @@ class SecondDispatchWithoutHashCodeTest {
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof Van && Objects.equals(((Van) o).code, code) && ((Van) o).index == index;
+            return o instanceof Van other && Objects.equals(other.code, code) && other.index == index;
         }
 
         @Override
@@ -176,7 +176,7 @@ class SecondDispatchWithoutHashCodeTest {
 
         @Override
         protected boolean assign(Run plan, List<Van> trackables) {
-            plan.van = trackables.isEmpty() ? null : trackables.get(0);
+            plan.van = trackables.isEmpty() ? null : trackables.getFirst();
             return plan.van != null;
         }
 
