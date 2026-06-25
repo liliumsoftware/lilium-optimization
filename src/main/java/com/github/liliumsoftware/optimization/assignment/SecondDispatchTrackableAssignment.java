@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.assignment;
 
 import com.github.liliumsoftware.optimization.domain.Planable;
@@ -33,7 +49,7 @@ public abstract class SecondDispatchTrackableAssignment<P
      * each unit once even when a first and a second run both hold it) plus unused ones, keeping only those that
      * support a second dispatch. Plans without a trackable contribute nothing.
      */
-    public void secondDispatchOnly(List<P> plans) {
+    public synchronized void secondDispatchOnly(List<P> plans) {
         // De-duplicated with equals alone, like the pool itself: Trackable asks for equals by code and index and
         // says nothing about hashCode, which Stream.distinct() would rely on.
         List<T> plannedTrackables = new ArrayList<>();
@@ -57,7 +73,7 @@ public abstract class SecondDispatchTrackableAssignment<P
      * resources not yet used plus those eligible for a second run, and returns the second-run plans together with
      * {@code secondDispatch}. Every plan in {@code plans} must already have a trackable assigned.
      */
-    public List<P> secondDispatchAndOthers(List<P> plans, List<P> secondDispatch) {
+    public synchronized List<P> secondDispatchAndOthers(List<P> plans, List<P> secondDispatch) {
         List<T> secondDispatchTrackables = plans.stream()
                 .filter(p -> p.isSecondDispatch())
                 .map(P::getTrackable)

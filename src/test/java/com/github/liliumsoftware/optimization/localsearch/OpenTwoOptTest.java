@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.localsearch;
 
 import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
@@ -93,7 +109,7 @@ class OpenTwoOptTest {
 
         assertThat(PlanInvariants.referenceCost(result)).isLessThan(50);
         assertThat(result.getNodes()).containsExactlyInAnyOrder(origin, a, b, c);
-        assertThat(result.getNodes().get(0)).isEqualTo(origin);
+        assertThat(result.getNodes().getFirst()).isEqualTo(origin);
     }
 
     // ---------------------------------------------------------------- structure
@@ -106,9 +122,8 @@ class OpenTwoOptTest {
 
         TestPlan result = twoOpt(calculation).apply(plan);
 
-        assertThat(result.getNodes().get(0)).isEqualTo(origin);
-        assertThat(result.getNodes()
-                .get(result.getNodes().size() - 1)).as("the return depot must stay last").isEqualTo(destination);
+        assertThat(result.getNodes().getFirst()).isEqualTo(origin);
+        assertThat(result.getNodes().getLast()).as("the return depot must stay last").isEqualTo(destination);
         assertThat(result.getNodes()).containsExactlyInAnyOrder(origin, a, b, c, destination);
         PlanInvariants.assertNodeLayout(List.of(result));
     }
@@ -154,7 +169,7 @@ class OpenTwoOptTest {
         MatrixCostCalculation calculation = calc(List.of(origin, a, b, c));
         TestPlan plan = new TestPlan("p", List.of(origin, c, b, a));
 
-        assertThat(twoOpt(calculation).apply(plan).getNodes().get(0)).isEqualTo(origin);
+        assertThat(twoOpt(calculation).apply(plan).getNodes().getFirst()).isEqualTo(origin);
     }
 
     @Test
@@ -207,7 +222,7 @@ class OpenTwoOptTest {
         FeasibilityChecker<TestPlan> aMayNotComeFirst = new FeasibilityChecker<>() {
             @Override
             public FeasibilityResult getResult(TestPlan plan) {
-                if (!plan.getCustomers().get(0).getCode().equals("A")) {
+                if (!plan.getCustomers().getFirst().getCode().equals("A")) {
                     return FeasibilityResult.FEASIBLE;
                 }
                 return new FeasibilityResult() {
@@ -272,7 +287,7 @@ class OpenTwoOptTest {
             assertThat(result.getNodes()).as("still a permutation of the same stops (seed %d)", seed)
                     .containsExactlyInAnyOrderElementsOf(initial);
             assertThat(result.getNodes()).doesNotHaveDuplicates();
-            assertThat(result.getNodes().get(0)).isEqualTo(origin);
+            assertThat(result.getNodes().getFirst()).isEqualTo(origin);
 
             // A local optimum: running again cannot improve further, and it terminates rather than oscillating.
             assertThat(PlanInvariants.referenceCost(twoOpt.apply(result.copy()))).isEqualTo(after);

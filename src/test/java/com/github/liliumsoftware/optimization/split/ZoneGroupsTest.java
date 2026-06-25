@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.split;
 
 import com.github.liliumsoftware.optimization.OptimizationType;
@@ -64,7 +80,7 @@ class ZoneGroupsTest {
         List<String> calls = Collections.synchronizedList(new ArrayList<>());
 
         List<TestPlan> result = ZoneGroups.apply(calculation(), assignment, 2, plans, (others, group) -> {
-            String zone = group.get(0).getZone();
+            String zone = group.getFirst().getZone();
             List<TestPlan> candidate = new ArrayList<>(group.stream().map(TestPlan::copy).toList());
             candidate.add(plan(zone + "-extra", zone, origin, zone.equals("Z1") ? z1b : z2d));
             boolean assigned = assignment.assign(others, candidate);
@@ -90,7 +106,7 @@ class ZoneGroupsTest {
         List<String> calls = Collections.synchronizedList(new ArrayList<>());
 
         List<TestPlan> result = ZoneGroups.apply(calculation(), assignment, 2, plans, (others, group) -> {
-            String zone = group.get(0).getZone();
+            String zone = group.getFirst().getZone();
             List<TestPlan> candidate = new ArrayList<>(group.stream().map(TestPlan::copy).toList());
             if (zone.equals("Z1")) {
                 candidate.add(plan("Z1-extra", zone, origin, z1b));
@@ -115,7 +131,7 @@ class ZoneGroupsTest {
         assertThat(assignment.assign(plans)).isTrue();
 
         ZoneGroups.apply(calculation(), assignment, 2, plans, (others, group) -> {
-            assertThat(others).containsExactly(group.get(0) == p1 ? p2 : p1);
+            assertThat(others).containsExactly(group.getFirst() == p1 ? p2 : p1);
             assertThatThrownBy(() -> others.add(p1)).isInstanceOf(UnsupportedOperationException.class);
             return group;
         });

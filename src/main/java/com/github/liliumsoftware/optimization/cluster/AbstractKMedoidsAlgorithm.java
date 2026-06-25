@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.cluster;
 
 import com.github.liliumsoftware.optimization.BaseAlgorithm;
@@ -110,7 +126,7 @@ public abstract class AbstractKMedoidsAlgorithm<P
                     // Validate the plan set *with* the enlarged plan: resources are assigned against the candidate,
                     // not against the set it is about to replace, so a vehicle can never end up over capacity.
                     List<P> candidatePlans = new ArrayList<>(initialPlans);
-                    candidatePlans.set(initialPlans.indexOf(plan), initialPlan.get(0));
+                    candidatePlans.set(initialPlans.indexOf(plan), initialPlan.getFirst());
                     if (trackableAssignment.assign(candidatePlans)) {
                         initialPlans = candidatePlans;
                         plans = initialPlans;

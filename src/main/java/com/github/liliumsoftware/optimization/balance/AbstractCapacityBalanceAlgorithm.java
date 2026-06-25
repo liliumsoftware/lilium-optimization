@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.balance;
 
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
@@ -20,10 +36,10 @@ import java.util.stream.Collectors;
  * re-assigned, strictly shrinks; so customers never bounce between plans below the floor, a donor may itself drop
  * below the floor when that still reduces the total shortfall, and the loop terminates even when
  * {@link #getCapacity(Planable)} depends on the assigned resource. Among the admissible single-customer transfers it
- * keeps the one whose resulting plan set has the <em>highest</em> total cost ({@code max} under
- * {@link #plansComparator()}, as historically implemented), then repeats until every plan meets the floor or no
- * admissible transfer is assignable, and returns the best state seen (smallest shortfall, then cheapest). Plans are
- * located by position and customers by code, never by {@code equals};
+ * keeps the one whose resulting plan set is <em>cheapest</em> ({@code min} under {@link #plansComparator()}), then
+ * repeats until every plan meets the floor or no admissible transfer is assignable, and returns the best state seen
+ * (smallest shortfall, then cheapest). Balancing still trades cost for evenness; this choice only makes each step the
+ * least expensive way to do so. Plans are located by position and customers by code, never by {@code equals};
  * {@code cancel()} and {@code interrupt()} are honoured between transfers and forwarded to the insertion algorithm.
  */
 @Slf4j
@@ -90,7 +106,7 @@ public abstract class AbstractCapacityBalanceAlgorithm<P extends Planable<P, N, 
             }
             List<P> receiver = List.of(minPlan.copy());
             List<List<P>> candidates = new ArrayList<>();
-            for (Map.Entry<N, P> nodePlan : getOtherPlanNodes(donors, receiver.get(0)).entrySet()) {
+            for (Map.Entry<N, P> nodePlan : getOtherPlanNodes(donors, receiver.getFirst()).entrySet()) {
                 checkCancel();
                 C bestInsertionCandidate = insertionAlgorithm.getBestInsertionCandidate(receiver, nodePlan.getKey());
                 int donor = indexOfInstance(donors, nodePlan.getValue());
@@ -108,7 +124,7 @@ public abstract class AbstractCapacityBalanceAlgorithm<P extends Planable<P, N, 
             }
             if (!candidates.isEmpty()) {
                 log.debug(getMessage(minPlan));
-                return candidates.stream().max(plansComparator()).orElseThrow(IllegalStateException::new);
+                return candidates.stream().min(plansComparator()).orElseThrow(IllegalStateException::new);
             }
         }
         return null;

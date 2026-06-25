@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization;
 
 import com.github.liliumsoftware.optimization.domain.Nodeable;
@@ -29,8 +45,11 @@ import java.util.Set;
  * <p>Composite algorithms that own nested algorithms override {@link #cancel()} and {@link #interrupt()} to propagate
  * the signals. Note {@link #checkCancel()} also treats a pending thread interrupt as a cancel; the thread's interrupt
  * status is left set, so code further up the stack still sees it. Both signals are safe to raise from a different
- * thread than the one running the algorithm; instances are otherwise not thread-safe and must not run
- * concurrently.
+ * thread than the one running the algorithm.
+ *
+ * <p><strong>Thread-safety.</strong> Algorithm instances hold only immutable configuration plus these two flags, so
+ * one instance may run concurrently on independent plan lists. The flags are shared, however: {@link #cancel()} or
+ * {@link #interrupt()} stops <em>every</em> run in progress on that instance, and neither flag is ever reset.
  */
 public abstract class BaseAlgorithm {
 

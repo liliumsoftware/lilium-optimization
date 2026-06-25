@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.cluster;
 
 import com.github.liliumsoftware.optimization.OptimizationType;
@@ -168,7 +184,7 @@ class KMedoidsAlgorithmTest {
         assertThat(result).hasSize(1);
         PlanInvariants.assertEveryPlanHasTrackable(result);
         PlanInvariants.assertNoDuplicateCustomers(result);
-        assertThat(result.get(0).getCustomers()).contains(east1, east2, east3).doesNotContain(westMedoid)
+        assertThat(result.getFirst().getCustomers()).contains(east1, east2, east3).doesNotContain(westMedoid)
                 .hasSize(5);
     }
 
@@ -233,8 +249,8 @@ class KMedoidsAlgorithmTest {
         List<TestPlan> eastFirst = kMedoids(calculation, 2, 9).apply(origin, List.of(middle),
                 new ArrayList<>(List.of(plan("e", east), plan("w", west))));
 
-        assertThat(westFirst.get(0).getCustomers()).containsExactlyInAnyOrder(west, middle);
-        assertThat(eastFirst.get(0).getCustomers()).containsExactlyInAnyOrder(east, middle);
+        assertThat(westFirst.getFirst().getCustomers()).containsExactlyInAnyOrder(west, middle);
+        assertThat(eastFirst.getFirst().getCustomers()).containsExactlyInAnyOrder(east, middle);
     }
 
     @Test

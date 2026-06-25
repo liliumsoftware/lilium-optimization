@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.validation;
 
 import com.github.liliumsoftware.optimization.support.TestInvalidNode;
@@ -5,9 +21,11 @@ import com.github.liliumsoftware.optimization.support.TestNode;
 import com.github.liliumsoftware.optimization.support.TestValidation;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Validation runs once, before planning, precisely so that structurally unplannable customers never reach the
@@ -36,7 +54,7 @@ class ValidationCheckerTest {
         validation.validate(List.of(doublyInvalid));
 
         assertThat(validation.getInvalidNodes()).hasSize(1);
-        assertThat(validation.getInvalidNodes().get(0).getCause())
+        assertThat(validation.getInvalidNodes().getFirst().getCause())
                 .contains(TestValidation.DEMAND_REQUIRED)
                 .contains(TestValidation.CODE_REQUIRED);
     }
@@ -46,7 +64,7 @@ class ValidationCheckerTest {
         validation.validate(List.of(TestNode.customer("zero", 0, 20, 0)));
 
         // The demand rule passes one parameter, so the resolved message reflects that; the code rule passes none.
-        assertThat(validation.getInvalidNodes().get(0).getCause())
+        assertThat(validation.getInvalidNodes().getFirst().getCause())
                 .isEqualTo(TestValidation.DEMAND_REQUIRED + "1");
     }
 
@@ -91,6 +109,23 @@ class ValidationCheckerTest {
 
         assertThat(fresh.getValidNodes()).isNull();
         assertThat(fresh.getInvalidNodes()).isNull();
+    }
+
+    @Test
+    void publishedPartitionsAreUnmodifiableSnapshots() {
+        TestValidation checker = new TestValidation();
+        checker.validate(new ArrayList<>(List.of(TestNode.customer("A", 0, 1, 1), TestNode.customer("B", 0, 2, 1))));
+        List<TestNode> valid = checker.getValidNodes();
+
+        assertThatThrownBy(() -> valid.add(TestNode.customer("C", 0, 3, 1)))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> checker.getInvalidNodes().clear())
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        // A later validate() publishes a new partition; the earlier snapshot is untouched.
+        checker.validate(List.of(TestNode.customer("C", 0, 3, 1)));
+        assertThat(valid).extracting(TestNode::getCode).containsExactly("A", "B");
+        assertThat(checker.getValidNodes()).extracting(TestNode::getCode).containsExactly("C");
     }
 
 }

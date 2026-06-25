@@ -1,9 +1,24 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.split;
 
 import com.github.liliumsoftware.optimization.domain.Nodeable;
 import com.github.liliumsoftware.optimization.domain.Planable;
 import com.github.liliumsoftware.optimization.domain.Trackable;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,22 +41,30 @@ public abstract class AbstractBigNodeSplitAlgorithm<P
 
     protected final List<T> trackables;
 
-    @Getter
     protected final List<P> singleNodePlans = new ArrayList<>();
 
     /**
-     * Rewrites {@code nodes} in place (the list must be mutable), appending remainders, and records one single-node
-     * plan per carved chunk in {@code getSingleNodePlans()}, which accumulates across calls.
+     * Snapshot of every single-node plan emitted so far by {@link #split(List)} on this instance (accumulates
+     * across calls); the returned list is an independent, unmodifiable copy.
      */
-    public List<N> split(List<N> nodes) {
+    public synchronized List<P> getSingleNodePlans() {
+        return List.copyOf(singleNodePlans);
+    }
+
+    /**
+     * Rewrites {@code nodes} in place (the list must be mutable), appending remainders, and records one single-node
+     * plan per carved chunk in {@code getSingleNodePlans()}, which accumulates across calls. Synchronized because
+     * the accumulated plans are instance state.
+     */
+    public synchronized List<N> split(List<N> nodes) {
         List<T> sortedTrackables = trackables.stream().sorted(this.comparator()).collect(Collectors.toList());
         Collections.reverse(sortedTrackables);
         for (int i = 0; i < nodes.size(); i++) {
             N node = nodes.get(i);
             if (!sortedTrackables.isEmpty() && trackables.stream().noneMatch(t -> matchBiggestTrackable(t, node))) {
-                T trackable = sortedTrackables.get(0);
+                T trackable = sortedTrackables.getFirst();
                 if (supports(trackable, node)) {
-                    sortedTrackables.remove(0);
+                    sortedTrackables.removeFirst();
                     N newNode = node.copy();
                     N remainingNode = createRemainingNode(node, trackable, newNode);
                     requireOwnCode(newNode, remainingNode);
@@ -51,7 +74,7 @@ public abstract class AbstractBigNodeSplitAlgorithm<P
                     P singleNodePlan = getNewPlan(newNode, trackable);
                     if (singleNodePlan != null) {
                         singleNodePlans.add(singleNodePlan);
-                        log.debug("Split {}", singleNodePlan.getCustomers().get(0));
+                        log.debug("Split {}", singleNodePlan.getCustomers().getFirst());
                     } else {
                         log.trace("Can not create plan");
                     }

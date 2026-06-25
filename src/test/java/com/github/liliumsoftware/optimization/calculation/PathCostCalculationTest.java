@@ -1,3 +1,19 @@
+/*
+ * Copyright the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package com.github.liliumsoftware.optimization.calculation;
 
 import com.github.liliumsoftware.optimization.OptimizationType;
@@ -310,7 +326,7 @@ class PathCostCalculationTest {
             for (TestNode node : nodes) {
                 List<TestNode> ranking = calc.getClosestNodes(node.getCode());
                 assertThat(ranking).as("contains every node once").containsExactlyInAnyOrderElementsOf(nodes);
-                assertThat(ranking.get(0)).as("self ranks first at cost 0").isEqualTo(node);
+                assertThat(ranking.getFirst()).as("self ranks first at cost 0").isEqualTo(node);
                 for (int k = 0; k < ranking.size() - 1; k++) {
                     assertThat(calc.calculateCost(node, ranking.get(k)))
                             .isLessThanOrEqualTo(calc.calculateCost(node, ranking.get(k + 1)));
@@ -418,7 +434,7 @@ class PathCostCalculationTest {
         java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
         java.util.concurrent.atomic.AtomicInteger torn = new java.util.concurrent.atomic.AtomicInteger();
         List<Throwable> failures = java.util.Collections.synchronizedList(new ArrayList<>());
-        Thread writer = startThread(() -> {
+        Thread writer = Thread.ofPlatform().start(() -> {
             for (int i = 0; i < 2_000; i++) {
                 calc.initializeCostMatrix(i % 2 == 0 ? large : small);
             }
@@ -426,7 +442,7 @@ class PathCostCalculationTest {
         });
         List<Thread> readers = new ArrayList<>();
         for (int r = 0; r < 4; r++) {
-            readers.add(startThread(() -> {
+            readers.add(Thread.ofPlatform().start(() -> {
                 try {
                     while (!stop.get()) {
                         List<TestNode> ranking = calc.getClosestNodes("O");
@@ -488,12 +504,6 @@ class PathCostCalculationTest {
         assertThatThrownBy(() -> calc.getMedoid(new TestPlan("empty", List.of(o))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no customers");
-    }
-
-    private static Thread startThread(Runnable task) {
-        Thread thread = new Thread(task);
-        thread.start();
-        return thread;
     }
 
 }
