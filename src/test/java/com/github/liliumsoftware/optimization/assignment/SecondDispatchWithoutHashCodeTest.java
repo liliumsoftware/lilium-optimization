@@ -49,7 +49,7 @@ class SecondDispatchWithoutHashCodeTest {
 
         vans.secondDispatchOnly(List.of(morning, noon));
 
-        assertThat(vans.currentTrackables).as("the unplanned unit, then the planned one, once")
+        assertThat(vans.getCurrentTrackables()).as("the unplanned unit, then the planned one, once")
                 .extracting(Van::toString).containsExactly("W#0", "V#0");
     }
 
