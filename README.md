@@ -44,7 +44,7 @@ a date-time plan-code generator.
 | `localsearch`  | `AbstractOpenTwoOptAlgorithm`                                                          | 2-opt variant for open routes (destination fixed last; reversal plus two relocation moves).                      |
 | `optimization` | `AbstractExchangeAlgorithm`                                                            | Swaps customer segments between two routes.                                                                      |
 | `optimization` | `AbstractRelocateAlgorithm`                                                            | Moves a customer segment from one route to another, in either direction.                                         |
-| `optimization` | `AbstractDestroyRepairAlgorithm`                                                       | Removes the worst-placed chain of customers and re-inserts them cheapest-first.                                  |
+| `optimization` | `AbstractDestroyRepairAlgorithm`                                                       | Removes the worst-placed chain of customers and re-inserts them with the insertion algorithm.                    |
 | `merge`        | `AbstractMergeAlgorithm`                                                               | Fuses two routes when that lowers total cost and resources can still be assigned.                                |
 | `merge`        | `AbstractSingleUnMergeAlgorithm`, `AbstractDoubleUnMergeAlgorithm`                     | Separate routes along one or two zone boundaries.                                                                |
 | `balance`      | `AbstractNodeBalanceAlgorithm`, `AbstractCapacityBalanceAlgorithm`                     | Even out customer counts or capacity usage between routes.                                                       |
@@ -141,7 +141,12 @@ Contracts every caller must respect:
   or metres; a fractional cell like `5.9` would be stored as `5`.
 - `copy()` must be a deep copy; moves are built on copies and accepted by comparing costs, so a shallow copy corrupts
   the search.
-- `getCost()` must equal the sum of the consecutive edge costs of `getNodes()`.
+- `getCost()` must equal the sum of the consecutive edge costs of the *current* `getNodes()`: several moves mutate the
+  node list of a copy and compare `getCost()` directly, so a cost cached before the mutation corrupts the search.
+- `FeasibilityChecker#getResult` must be free of side effects: it runs on the hot path and the library skips it for
+  candidates that cannot win anyway (insertion only checks slots that beat the best one so far).
+- `LocalSearchAlgorithm#apply` must not modify the plan it is given (return a new plan or the argument itself):
+  destroy-repair passes it the plan objects of your list.
 - Inter-route algorithms mutate the plan list you pass in; pass a mutable `ArrayList` you own. They build every move on
   copies and commit by replacing list elements, so the plan objects you passed in are not modified.
 - Equality contract. `Planable#equals` may be value-based, code-based or identity-based (entities with
@@ -155,11 +160,15 @@ Contracts every caller must respect:
   neighbour unless its list names it (`Map.of("Z1", List.of("Z1", "Z2"))`). A `null` zone is unrestricted on either
   side of `isSameZone` / `isNeighbor`; the zone splitter groups two zones if either lists the other.
 - Resource order. The list-based `TrackableAssignment` overloads offer each plan the pool sorted by `comparator(plan)`;
-  `InfiniteTrackableAssignment` offers every plan the whole fleet in fleet order (unsorted) and never withdraws a unit.
+  `InfiniteTrackableAssignment` offers every plan the whole fleet, also sorted by `comparator(plan)`, and never
+  withdraws a unit.
 - Call `cancel()` to abort (throws `CancelException` inside the loops) or `interrupt()` to stop gracefully. Improvement
   algorithms (local search, exchange/relocate, destroy-repair, merge, balance, k-medoids) return their best result so
   far; construction (Clarke-Wright, insertion) always completes, so an interrupt never leaves customers unplanned. Both
   may be invoked from another thread.
+- Overridden acceptance hooks (`compare…` in assignment, exchange/relocate and destroy-repair) must accept *strict*
+  improvements only. Assignment repair and destroy-repair stop at a cap (100 000 moves / passes, logged at WARN);
+  exchange/relocate restart after every accepted move and have no cap, so a hook that accepts ties can loop forever.
 
 ## Package structure
 
@@ -190,17 +199,18 @@ com.github.liliumsoftware.optimization
 n = customers, m = routes, k = `chain`, c = cost of one feasibility check. Figures describe one pass; most algorithms
 restart after each accepted move and run to a local fixed point, so total time depends on how many improvements exist.
 
-| Algorithm                                          | Per pass                                                                                    |
-|----------------------------------------------------|---------------------------------------------------------------------------------------------|
-| `PathCostCalculation#initializeCostMatrix`         | O(n² log n) time, O(n²) space                                                               |
-| Clarke-Wright savings                              | O(n² log n) to build and sort savings; each merge attempt copies the plan list              |
-| Cheapest insertion of one customer                 | O(m · n · c) with a plan copy per probed slot                                               |
-| 2-opt (closed/open)                                | O(n²) reversals per pass, each recosted in O(n)                                             |
-| Exchange / relocate                                | O(m² · n² · k) candidate moves per pass, each copying all plans; `neighbors` prunes targets |
-| Destroy-and-repair                                 | O(n · k) destroyed chains per pass, each repaired by insertion                              |
-| Merge                                              | O(m²) candidate fusions per pass                                                            |
-| Assignment repair (relocate / exchange / reassign) | O(m²) pairs per pass; repeats until no change                                               |
-| `BinPacking#pack`                                  | O(b² · levels) for b boxes                                                                  |
+| Algorithm                                          | Per pass                                                                                                                 |
+|----------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| `PathCostCalculation#initializeCostMatrix`         | O(n² log n) time; O(n²) space: 4 or 8 bytes per matrix cell plus one ranking reference per cell                          |
+| Clarke-Wright savings                              | O(n² log n) to build and sort savings; each saving finds its two routes in O(1); each merge attempt copies the plan list |
+| Cheapest insertion of one customer                 | O(m · n · c) with a plan copy per probed slot                                                                            |
+| 2-opt (closed/open)                                | O(n²) reversals per pass, each recosted in O(n)                                                                          |
+| Exchange / relocate                                | O(m² · n² · k) candidate moves per pass, each copying all plans; `neighbors` prunes targets                              |
+| Destroy-and-repair                                 | O(n · k) destroyed chains per pass, each repaired by insertion                                                           |
+| Merge                                              | O(m²) candidate fusions per pass                                                                                         |
+| Assignment repair (relocate / exchange / reassign) | O(m²) pairs per pass; repeats until no change                                                                            |
+| `BinPacking#pack`                                  | O(b² · levels) for b boxes                                                                                               |
+| `BinPacking#getCount`                              | O(log k) packings for an answer of k                                                                                     |
 
 ## Build
 
@@ -209,13 +219,17 @@ restart after each accepted move and run to a local fixed point, so total time d
 ./mvnw clean verify -Pcoverage   # additionally writes a JaCoCo report to target/site/jacoco
 ./mvnw javadoc:javadoc           # API docs under target/reports/apidocs
 ./mvnw checkstyle:check          # style check alone (it also runs in every build, in the validate phase)
+./mvnw test -Pmutation           # + PIT mutation testing, report under target/pit-reports (takes several minutes)
 ```
 
-The build enforces Maven ≥ 3.9.9 and JDK ≥ 21, dependency convergence, and fails on Javadoc errors (`doclint` with
-the missing-documentation check switched off, so undocumented parameters are not reported). Every violation of
+The build enforces Maven ≥ 3.9.9 and JDK ≥ 21, dependency convergence, and complete Javadoc: every `doclint` check
+runs, missing `@param`/`@return`/`@throws` included, and any Javadoc warning fails the build. Javadoc reads the sources
+without running Lombok, so public API members are written out by hand (Lombok only generates loggers and
+`InsertionCandidate`'s `equals`/`hashCode`/`toString`). Every violation of
 `checkstyle.xml` fails the build, for main and test sources alike: the rules are Google's Checkstyle configuration
 adapted to this project (4-space indentation, 120-column lines, imports grouped as third-party, then `java`/`javax`,
-then static, Javadoc required on main sources; in tests only the fixtures' methods may go undocumented).
+then static, no unused imports, Javadoc required on main sources; in tests only the fixtures' methods may go
+undocumented). The compiler runs with every lint category except annotation processing (`-Xlint:all,-processing`).
 `.editorconfig` carries the matching IntelliJ settings, so reformatting in IntelliJ keeps the build green. Archives are
 reproducible (`project.build.outputTimestamp`).
 
@@ -228,7 +242,7 @@ reproducible (`project.build.outputTimestamp`).
 
 The suite (JUnit Jupiter 6, AssertJ) checks algorithm behaviour with an independent Manhattan-distance oracle,
 hand-verifiable fixtures, seeded property sweeps, an end-to-end pipeline test and a loopback fake OSRM server. All tests
-are deterministic.
+are deterministic. Mutation testing with PIT is available as the opt-in `mutation` profile (see Build).
 
 ## Maven Wrapper
 
@@ -288,16 +302,17 @@ continues on `develop` as `3.0.2-SNAPSHOT`.
 
 Every class in the library is safe to share between threads. The guarantees, by class family:
 
-| Classes                                                                                                                                                   | Guarantee                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-|-----------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| All `Abstract*Algorithm` templates, `LocalSearchAlgorithm`, `ZoneSplitAlgorithm`, `BinPacking`, `TrackableAlternativeFinder`, `DateTimePlanCodeGenerator` | No mutable instance state beyond the two signal flags below; one instance may run concurrently on independent inputs. The plan lists you pass in are mutated, so never share one input list between concurrent runs. The zone-group entry points (`apply(plans, maxSplitCount)`) run their groups in parallel (see `ZoneGroups`).                                                                                                                                            |
-| `BaseAlgorithm#cancel()` / `interrupt()`                                                                                                                  | Volatile flags, safe to raise from any thread. They are scoped to the instance: cancelling stops every run in progress on that instance, and the flags are never reset. Use one set of algorithm instances per planning run when runs must be cancellable independently (this is what `BaseAlgorithmRunner` subclasses normally do).                                                                                                                                         |
-| `AbstractPartialClarkeWrightAlgorithm`                                                                                                                    | Its restricted resource pool is per call and is handed explicitly to the parallel λ/β sweep workers; concurrent `apply` calls on one instance cannot see each other's pool.                                                                                                                                                                                                                                                                                                  |
-| `PathCostCalculation`                                                                                                                                     | The matrix and the ranking are built privately and published together as one immutable snapshot through a single volatile reference. `initializeCostMatrix` may run at any time while other threads query; a query sees the complete old state or the complete new one, never a mix.                                                                                                                                                                                         |
-| `TrackableAssignment`                                                                                                                                     | Each `assign…` call copies the pool into a private working list; the pool reference is volatile and the second-dispatch mutators are synchronized. `getTrackables()` is unmodifiable. Zone groups run against one fleet through `ZoneGroups`: first in parallel, each group limited to the units its own plans hold, then one after the other in input order with access to the idle units, so no unit is ever booked twice and the result does not depend on thread timing. |
-| `ValidationChecker`, `AbstractBigNodeSplitAlgorithm`                                                                                                      | Stateful by design (they publish results through getters). Entry points are synchronized, results are built completely before publication, and the getters return unmodifiable lists / snapshots. Use one instance per run when you need several results side by side.                                                                                                                                                                                                       |
-| `RoutingProvider`                                                                                                                                         | One thread-safe `HttpClient` per provider, per-thread coordinate formatter; usable from any thread. `AutoCloseable`; a caller-supplied client is never closed by the provider. Every call is bounded by a request timeout: 30 s by default, any duration you pass, or none with `NO_REQUEST_TIMEOUT`.                                                                                                                                                                        |
-| GeoJSON model (`Point`, `LngLatAlt`, `Geometry`, `Crs`, …), `InsertionCandidate`, records                                                                 | Value objects. Records are immutable; `InsertionCandidate` (Lombok `@Data`, final fields) is shallowly immutable — the plans it references are mutable. The GeoJSON beans have setters for Jackson binding: treat them as immutable after construction/deserialization, or confine mutation to one thread.                                                                                                                                                                   |
+| Classes                                                                                                                      | Guarantee                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+|------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| All `Abstract*Algorithm` templates, `LocalSearchAlgorithm`, `ZoneSplitAlgorithm`, `BinPacking`, `TrackableAlternativeFinder` | No mutable instance state beyond the two signal flags below; one instance may run concurrently on independent inputs. The plan lists you pass in are mutated, so never share one input list between concurrent runs. The zone-group entry points (`apply(plans, maxSplitCount)`) run their groups in parallel (see `ZoneGroups`).                                                                                                                                                                                                                                                                                          |
+| `DateTimePlanCodeGenerator`                                                                                                  | Thread-safe. It keeps the timestamp of the last code it generated in an atomic reference, so the codes one instance generates are distinct and increasing even when the clock has not advanced between two calls; share one instance per process.                                                                                                                                                                                                                                                                                                                                                                          |
+| `BaseAlgorithm#cancel()` / `interrupt()`                                                                                     | Volatile flags, safe to raise from any thread. They are scoped to the instance: cancelling stops every run in progress on that instance, and the flags are never reset. Use one set of algorithm instances per planning run when runs must be cancellable independently (this is what `BaseAlgorithmRunner` subclasses normally do).                                                                                                                                                                                                                                                                                       |
+| `AbstractPartialClarkeWrightAlgorithm`                                                                                       | Its restricted resource pool is per call and is handed explicitly to the parallel λ/β sweep workers; concurrent `apply` calls on one instance cannot see each other's pool.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `PathCostCalculation`                                                                                                        | The matrix and the ranking are built privately and published together as one immutable snapshot through a single volatile reference. `initializeCostMatrix` may run at any time while other threads query; a single query (one edge cost, one ranking) sees the complete old state or the complete new one, never a mix. A query that reads several edges (`calculateCost(plan)`, `getMedoid`, `calculateMedoidToOthersCost`) reads the snapshot per edge, so re-initializing while it runs may mix both matrices or fail on a code the new matrix lacks: do not re-initialize while algorithms are using the calculation. |
+| `TrackableAssignment`                                                                                                        | Each `assign…` call copies the pool into a private working list; the pool reference is volatile and the second-dispatch mutators are synchronized. `getTrackables()` is unmodifiable. Zone groups run against one fleet through `ZoneGroups`: first in parallel, each group limited to the units its own plans hold, then one after the other in input order with access to the idle units, so no unit is ever booked twice and the result does not depend on thread timing.                                                                                                                                               |
+| `ValidationChecker`, `AbstractBigNodeSplitAlgorithm`                                                                         | Stateful by design (they publish results through getters). Entry points are synchronized, results are built completely before publication, and the getters return unmodifiable lists / snapshots; `ValidationChecker` publishes its valid and invalid lists together through one volatile reference, and `AbstractBigNodeSplitAlgorithm` records the plans of a call only once the call has completed and never hands out a unit consumed by an earlier call. Use one instance per run when you need several results side by side.                                                                                         |
+| `RoutingProvider`                                                                                                            | One thread-safe `HttpClient` per provider, per-thread coordinate formatter; usable from any thread. `AutoCloseable`; a caller-supplied client is never closed by the provider. Every call is bounded by a request timeout covering the whole exchange, response body included: 30 s by default, any duration you pass, or none with `NO_REQUEST_TIMEOUT`. Response bodies are read into memory without a size limit, so point it only at a routing server you trust.                                                                                                                                                       |
+| GeoJSON model (`Point`, `LngLatAlt`, `Geometry`, `Crs`, …), `InsertionCandidate`, records                                    | Value objects. Records are immutable; `InsertionCandidate` (Lombok `@Data`, final fields) is shallowly immutable — the plans it references are mutable. The GeoJSON beans have setters for Jackson binding: treat them as immutable after construction/deserialization, or confine mutation to one thread.                                                                                                                                                                                                                                                                                                                 |
 
 Your own `Nodeable`/`Planable`/`Trackable` implementations must honour the same rule: the library mutates only the
 copies it creates through `copy()`, so `copy()` must return an independent object.
@@ -305,7 +320,15 @@ copies it creates through `copy()`, so `copy()` must return an independent objec
 ## Known limitations
 
 - Heuristics, not exact methods: results are local optima and depend on input order and parameters.
-- `RoutingProvider` targets the OSRM HTTP API response shape; other routing engines need their own client.
+- `RoutingProvider` targets the OSRM HTTP API response shape; other routing engines need their own client. It reads
+  responses without a size limit; use it with a routing server you trust.
+- Clarke-Wright merges every saving whose routes can still be assigned a resource, including zero and negative savings:
+  fewer routes are preferred over cost (λ and β only change the order in which merges are tried). With open routes,
+  routes without an origin stop, λ > 1 or non-metric matrices a merge may therefore raise the total cost.
+- Clarke-Wright with previous plans: a previous plan that holds a resource but can no longer be re-assigned makes every
+  merge attempt fail, so new customers stay on single-stop plans and those the free units cannot take are left out.
+- K-medoids returns the last round's plans; a customer a round could not place is not offered again in later rounds,
+  so the result may serve fewer customers than its input (recover them with `getUnplannedNodes`).
 
 ## Documentation
 
