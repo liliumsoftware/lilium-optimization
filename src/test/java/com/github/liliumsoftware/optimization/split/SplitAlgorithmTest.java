@@ -51,7 +51,9 @@ class SplitAlgorithmTest {
 
     /**
      * A {@link TestSplit}-like carver that cannot tell whether a remainder shrank (no size check), optionally giving
-     * the remainder the same code as the node it came from.
+     * the remainder the same code as the node it came from. Remainders are numbered ({@code A#1}, {@code A#2}, …)
+     * rather than suffixed ({@code A'}, {@code A''}, …): a code that grows with every carve makes the 100 000-piece
+     * runaway quadratic in memory (about 5 GB of codes), which overflows the heap of a CI runner.
      */
     private static AbstractSplitAlgorithm<TestPlan, TestNode, TestTrackable> sizeBlindSplit(
             List<TestTrackable> trackables, boolean sameCode) {
