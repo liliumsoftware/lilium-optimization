@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="http://maven.apache.org/POM/4.0.0"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.github.liliumsoftware</groupId>
     <artifactId>lilium-optimization</artifactId>
-    <version>3.0.2-SNAPSHOT</version>
+    <version>3.1.0</version>
     <packaging>jar</packaging>
 
     <name>lilium-optimization</name>
@@ -41,7 +40,7 @@
         <connection>scm:git:git@github.com:liliumsoftware/lilium-optimization.git</connection>
         <developerConnection>scm:git:git@github.com:liliumsoftware/lilium-optimization.git</developerConnection>
         <url>https://github.com/liliumsoftware/lilium-optimization</url>
-        <tag>HEAD</tag>
+        <tag>v3.1.0</tag>
     </scm>
 
     <issueManagement>
@@ -53,7 +52,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- Reproducible builds: fixed timestamp for archive entries; bump when cutting a release. -->
-        <project.build.outputTimestamp>2026-09-29T10:21:16Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-11-18T18:45:08Z</project.build.outputTimestamp>
 
         <!-- Lowest JDK the library runs on; the build itself may use any newer JDK. -->
         <maven.compiler.release>21</maven.compiler.release>
