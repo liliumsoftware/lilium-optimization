@@ -4,7 +4,7 @@
 
     <groupId>com.github.liliumsoftware</groupId>
     <artifactId>lilium-optimization</artifactId>
-    <version>3.0.1</version>
+    <version>3.1.0</version>
     <packaging>jar</packaging>
 
     <name>lilium-optimization</name>
@@ -40,7 +40,7 @@
         <connection>scm:git:git@github.com:liliumsoftware/lilium-optimization.git</connection>
         <developerConnection>scm:git:git@github.com:liliumsoftware/lilium-optimization.git</developerConnection>
         <url>https://github.com/liliumsoftware/lilium-optimization</url>
-        <tag>v3.0.1</tag>
+        <tag>v3.1.0</tag>
     </scm>
 
     <issueManagement>
@@ -52,7 +52,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- Reproducible builds: fixed timestamp for archive entries; bump when cutting a release. -->
-        <project.build.outputTimestamp>2026-09-30T09:11:58Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-11-18T18:45:08Z</project.build.outputTimestamp>
 
         <!-- Lowest JDK the library runs on; the build itself may use any newer JDK. -->
         <maven.compiler.release>21</maven.compiler.release>
@@ -62,22 +62,28 @@
         <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
         <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
-        <maven-surefire-plugin.version>3.6.0</maven-surefire-plugin.version>
+        <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
         <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
         <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
+        <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
+        <exec-maven-plugin.version>3.7.0</exec-maven-plugin.version>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
         <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
         <maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
-        <maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
+        <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
-        <checkstyle.version>14.3.0</checkstyle.version>
-        <jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
+        <checkstyle.version>14.4.0</checkstyle.version>
+        <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
+        <pitest-maven.version>1.30.2</pitest-maven.version>
+        <pitest-junit5-plugin.version>1.2.3</pitest-junit5-plugin.version>
+        <!-- Worker JVMs of the mutation profile; override with -Dpit.threads=N. -->
+        <pit.threads>4</pit.threads>
 
         <!-- Dependencies -->
         <lombok.version>1.18.48</lombok.version>
         <slf4j.version>2.0.20</slf4j.version>
-        <jackson.version>3.2.3</jackson.version>
+        <jackson.version>3.3.0</jackson.version>
         <junit.version>6.1.3</junit.version>
         <assertj.version>3.27.7</assertj.version>
     </properties>
@@ -164,6 +170,16 @@
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>${maven-dependency-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>${exec-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-javadoc-plugin</artifactId>
                     <version>${maven-javadoc-plugin.version}</version>
                 </plugin>
@@ -191,6 +207,18 @@
                     <groupId>org.jacoco</groupId>
                     <artifactId>jacoco-maven-plugin</artifactId>
                     <version>${jacoco-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.pitest</groupId>
+                    <artifactId>pitest-maven</artifactId>
+                    <version>${pitest-maven.version}</version>
+                    <dependencies>
+                        <dependency>
+                            <groupId>org.pitest</groupId>
+                            <artifactId>pitest-junit5-plugin</artifactId>
+                            <version>${pitest-junit5-plugin.version}</version>
+                        </dependency>
+                    </dependencies>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -260,6 +288,11 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <showWarnings>true</showWarnings>
+                    <compilerArgs>
+                        <!-- Every lint category except "processing" (it only reports that no processor claimed the
+                             Jackson annotations, which is expected). -->
+                        <arg>-Xlint:all,-processing</arg>
+                    </compilerArgs>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>
@@ -304,15 +337,66 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Delombok for the Javadoc: the dependency plugin publishes the Lombok jar's path as the property
+                 org.projectlombok:lombok:jar, and a forked JVM (Lombok needs no add-opens there) writes the sources
+                 with every Lombok annotation expanded to target/delombok. Bound to prepare-package, so only builds
+                 that package (and therefore build the Javadoc jar) pay for it. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>lombok-jar-path</id>
+                        <phase>initialize</phase>
+                        <goals>
+                            <goal>properties</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>delombok</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <classpathScope>compile</classpathScope>
+                            <arguments>
+                                <argument>-jar</argument>
+                                <argument>${org.projectlombok:lombok:jar}</argument>
+                                <argument>delombok</argument>
+                                <argument>--quiet</argument>
+                                <argument>--encoding=UTF-8</argument>
+                                <argument>--classpath</argument>
+                                <classpath />
+                                <argument>--target</argument>
+                                <argument>${project.build.directory}/delombok</argument>
+                                <argument>${project.build.sourceDirectory}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-javadoc-plugin</artifactId>
                 <configuration>
-                    <!-- Fail the build on real Javadoc errors (broken references, malformed HTML). The
-                         missing-documentation check is off so hook-method templates need not repeat the obvious. -->
+                    <!-- Javadoc runs on the delomboked sources (see the delombok execution above), so the getters,
+                         setters and constructors Lombok generates appear in the API docs, carrying the Javadoc of
+                         their fields. Generated constructors have no Javadoc of their own, so doclint's "missing"
+                         group is off; completeness of hand-written Javadoc (@param, @return) is enforced by
+                         Checkstyle's JavadocMethod on the real sources instead. Any other doclint finding (broken
+                         reference, malformed HTML) fails the build. -->
+                    <sourcepath>${project.build.directory}/delombok</sourcepath>
                     <doclint>all,-missing</doclint>
                     <failOnError>true</failOnError>
-                    <failOnWarnings>false</failOnWarnings>
+                    <failOnWarnings>true</failOnWarnings>
                     <quiet>true</quiet>
                 </configuration>
                 <executions>
@@ -363,6 +447,47 @@
                                 <phase>test</phase>
                                 <goals>
                                     <goal>report</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Opt-in mutation testing: ./mvnw test -Pmutation (HTML/XML report under target/pit-reports).
+             The scalability smoke tests are left out: they only bound running time and kill no mutant. -->
+        <profile>
+            <id>mutation</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-maven</artifactId>
+                        <configuration>
+                            <targetClasses>
+                                <param>com.github.liliumsoftware.optimization.*</param>
+                            </targetClasses>
+                            <targetTests>
+                                <param>com.github.liliumsoftware.optimization.*</param>
+                            </targetTests>
+                            <excludedTestClasses>
+                                <param>com.github.liliumsoftware.optimization.performance.*</param>
+                            </excludedTestClasses>
+                            <outputFormats>
+                                <param>HTML</param>
+                                <param>XML</param>
+                            </outputFormats>
+                            <timestampedReports>false</timestampedReports>
+                            <threads>${pit.threads}</threads>
+                            <!-- Mutants that break a loop's progress argument never terminate; give up on them quickly. -->
+                            <timeoutConstant>8000</timeoutConstant>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>mutation-coverage</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>mutationCoverage</goal>
                                 </goals>
                             </execution>
                         </executions>
