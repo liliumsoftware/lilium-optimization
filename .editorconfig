@@ -96,6 +96,25 @@ ij_java_method_annotation_wrap = off
 ij_java_field_annotation_wrap = off
 # TextBlockGoogleStyleFormatting wants the content and the closing quotes under the opening ones
 ij_java_align_multiline_text_blocks = true
+# LineLength: IntelliJ's own defaults never wrap, so a reformat left long lines long. "Wrap if long" wherever a line
+# may break, and wrap whatever else still exceeds the margin (string literals and comments are never split)
+ij_java_wrap_long_lines = true
+ij_java_method_parameters_wrap = normal
+ij_java_call_parameters_wrap = normal
+ij_java_extends_list_wrap = normal
+ij_java_extends_keyword_wrap = normal
+ij_java_throws_list_wrap = normal
+ij_java_throws_keyword_wrap = normal
+ij_java_binary_operation_wrap = normal
+ij_java_assignment_wrap = normal
+ij_java_ternary_operation_wrap = normal
+ij_java_method_call_chain_wrap = normal
+ij_java_for_statement_wrap = normal
+ij_java_array_initializer_wrap = normal
+ij_java_resource_list_wrap = normal
+ij_java_enum_constants_wrap = normal
+ij_java_record_components_wrap = normal
+ij_java_deconstruction_list_wrap = normal
 
 [{checkstyle*.xml,*.properties}]
 indent_style = space
