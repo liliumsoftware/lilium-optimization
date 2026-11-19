@@ -296,7 +296,7 @@ credentials) that this project does not ship.
 
 Semantic Versioning (`MAJOR.MINOR.PATCH`): a new backward-compatible capability bumps MINOR, a backward-compatible fix
 bumps PATCH, a breaking public API change bumps MAJOR. Tags are `vX.Y.Z`. The latest release is `3.1.0`; development
-continues on `develop` as `3.1.1-SNAPSHOT`.
+continues on `develop` as `3.2.0-SNAPSHOT`.
 
 ## Thread-safety
 

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SpotBugs findings that are deliberate in lilium-optimization (./mvnw verify -Panalysis runs SpotBugs at effort Max,
+    threshold Low, and fails on anything not listed here). Each entry names the reason; nothing is excluded by class or
+    package, so a new occurrence of any other pattern still fails the build.
+-->
+<FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0">
+
+    <!-- Constructors validate their arguments and throw. The pattern is about finalizer attacks on security-sensitive
+         classes; these are algorithm templates and value objects that hold no secret and guard no resource. -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+
+    <!-- The templates keep the collaborators they are given (cost model, assignment, local search) and the value
+         objects keep the caller's plans and nodes by reference; sharing them is the documented contract (README,
+         "Contracts every caller must respect"), and copying would break the identity the search relies on. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- ZoneGroups holds the exception of a failed group until every group has ended and then rethrows that same
+         object, whatever its type; it does not throw a RuntimeException of its own. -->
+    <Match>
+        <Class name="com.github.liliumsoftware.optimization.split.ZoneGroups"/>
+        <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
+    </Match>
+
+</FindBugsFilter>

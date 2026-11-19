@@ -4,7 +4,7 @@
 
     <groupId>com.github.liliumsoftware</groupId>
     <artifactId>lilium-optimization</artifactId>
-    <version>3.1.1-SNAPSHOT</version>
+    <version>3.2.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>lilium-optimization</name>
@@ -68,6 +68,7 @@
         <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
         <exec-maven-plugin.version>3.7.0</exec-maven-plugin.version>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
+        <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
         <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
         <maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
@@ -77,6 +78,19 @@
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <pitest-maven.version>1.30.2</pitest-maven.version>
         <pitest-junit5-plugin.version>1.2.3</pitest-junit5-plugin.version>
+        <build-helper-maven-plugin.version>3.8.0</build-helper-maven-plugin.version>
+        <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
+        <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
+        <error-prone.version>2.53.0</error-prone.version>
+        <dependency-check-maven.version>13.0.0</dependency-check-maven.version>
+        <revapi-maven-plugin.version>0.15.1</revapi-maven-plugin.version>
+        <revapi-java.version>0.28.4</revapi-java.version>
+        <!-- The released version the api-compat profile compares the public API with; it must be in the local
+             repository (the artifact is not on Maven Central): build the tag with ./mvnw install -DskipTests. -->
+        <api.baseline.version>3.1.0</api.baseline.version>
+        <!-- Coverage the coverage profile requires of the whole library (ratios). -->
+        <jacoco.minimum.line>0.975</jacoco.minimum.line>
+        <jacoco.minimum.branch>0.96</jacoco.minimum.branch>
         <!-- Worker JVMs of the mutation profile; override with -Dpit.threads=N. -->
         <pit.threads>4</pit.threads>
 
@@ -86,6 +100,9 @@
         <jackson.version>3.3.0</jackson.version>
         <junit.version>6.1.3</junit.version>
         <assertj.version>3.27.7</assertj.version>
+        <jmh.version>1.37</jmh.version>
+        <!-- Arguments of the benchmark profile's JMH run; e.g. -Djmh.args="ClarkeWright -p customers=100 -prof gc". -->
+        <jmh.args />
     </properties>
 
     <dependencyManagement>
@@ -179,9 +196,21 @@
                     <version>${exec-maven-plugin.version}</version>
                 </plugin>
                 <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>build-helper-maven-plugin</artifactId>
+                    <version>${build-helper-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-javadoc-plugin</artifactId>
                     <version>${maven-javadoc-plugin.version}</version>
+                </plugin>
+                <!-- Not used by this build; pinned because Maven binds it to the site lifecycle and the enforcer
+                     requires every bound plugin to have an explicit version. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-site-plugin</artifactId>
+                    <version>${maven-site-plugin.version}</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -207,6 +236,33 @@
                     <groupId>org.jacoco</groupId>
                     <artifactId>jacoco-maven-plugin</artifactId>
                     <version>${jacoco-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>com.github.spotbugs</groupId>
+                    <artifactId>spotbugs-maven-plugin</artifactId>
+                    <version>${spotbugs-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-pmd-plugin</artifactId>
+                    <version>${maven-pmd-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.owasp</groupId>
+                    <artifactId>dependency-check-maven</artifactId>
+                    <version>${dependency-check-maven.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.revapi</groupId>
+                    <artifactId>revapi-maven-plugin</artifactId>
+                    <version>${revapi-maven-plugin.version}</version>
+                    <dependencies>
+                        <dependency>
+                            <groupId>org.revapi</groupId>
+                            <artifactId>revapi-java</artifactId>
+                            <version>${revapi-java.version}</version>
+                        </dependency>
+                    </dependencies>
                 </plugin>
                 <plugin>
                     <groupId>org.pitest</groupId>
@@ -255,6 +311,30 @@
                                 </requireJavaVersion>
                                 <dependencyConvergence />
                                 <banDuplicatePomDependencyVersions />
+                                <!-- Reproducible builds: no plugin may run at a version Maven picked by default. -->
+                                <requirePluginVersions>
+                                    <banSnapshots>true</banSnapshots>
+                                    <phases>clean,deploy</phases>
+                                </requirePluginVersions>
+                                <!-- A library must not decide its consumers' logging backend, nor leak JUnit 4 or a
+                                     legacy logging API onto their class path. Test scope is exempt. -->
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>ch.qos.logback:*:*:*:compile</exclude>
+                                        <exclude>ch.qos.logback:*:*:*:runtime</exclude>
+                                        <exclude>org.slf4j:slf4j-simple:*:*:compile</exclude>
+                                        <exclude>org.slf4j:slf4j-simple:*:*:runtime</exclude>
+                                        <exclude>org.slf4j:slf4j-jdk14:*:*:compile</exclude>
+                                        <exclude>org.slf4j:slf4j-jdk14:*:*:runtime</exclude>
+                                        <exclude>org.slf4j:slf4j-reload4j:*:*:compile</exclude>
+                                        <exclude>org.slf4j:slf4j-reload4j:*:*:runtime</exclude>
+                                        <exclude>org.apache.logging.log4j:log4j-slf4j2-impl:*:*:compile</exclude>
+                                        <exclude>org.apache.logging.log4j:log4j-slf4j2-impl:*:*:runtime</exclude>
+                                        <exclude>commons-logging:commons-logging</exclude>
+                                        <exclude>log4j:log4j</exclude>
+                                        <exclude>junit:junit</exclude>
+                                    </excludes>
+                                </bannedDependencies>
                             </rules>
                         </configuration>
                     </execution>
@@ -307,6 +387,9 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <trimStackTrace>false</trimStackTrace>
+                    <!-- The whole suite runs in about a minute. A search loop that stops terminating (the failure
+                         mode of a broken acceptance test) must fail the build instead of hanging it. -->
+                    <forkedProcessTimeoutInSeconds>1200</forkedProcessTimeoutInSeconds>
                 </configuration>
             </plugin>
             <plugin>
@@ -427,7 +510,9 @@
     </build>
 
     <profiles>
-        <!-- Opt-in coverage: ./mvnw -Pcoverage verify (HTML/CSV/XML report under target/site/jacoco). -->
+        <!-- Opt-in coverage: ./mvnw -Pcoverage verify (HTML/CSV/XML report under target/site/jacoco). The build fails
+             when the line or branch coverage of the whole library falls below the minimums in the properties, which
+             sit a little under the measured values so that only a real loss of coverage trips them. -->
         <profile>
             <id>coverage</id>
             <build>
@@ -448,6 +533,32 @@
                                 <goals>
                                     <goal>report</goal>
                                 </goals>
+                            </execution>
+                            <execution>
+                                <id>check</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <rule>
+                                            <element>BUNDLE</element>
+                                            <limits>
+                                                <limit>
+                                                    <counter>LINE</counter>
+                                                    <value>COVEREDRATIO</value>
+                                                    <minimum>${jacoco.minimum.line}</minimum>
+                                                </limit>
+                                                <limit>
+                                                    <counter>BRANCH</counter>
+                                                    <value>COVEREDRATIO</value>
+                                                    <minimum>${jacoco.minimum.branch}</minimum>
+                                                </limit>
+                                            </limits>
+                                        </rule>
+                                    </rules>
+                                </configuration>
                             </execution>
                         </executions>
                     </plugin>
@@ -488,6 +599,255 @@
                                 <phase>test</phase>
                                 <goals>
                                     <goal>mutationCoverage</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Opt-in JMH benchmarks, kept out of the normal build and of the test suite:
+               ./mvnw -Pbenchmark test-compile exec:exec@jmh                       (everything; takes a long time)
+               ./mvnw -Pbenchmark test-compile exec:exec@jmh -Djmh.args="ClarkeWright -p customers=100,500 -prof gc"
+             The sources live in src/jmh/java, compiled as an extra test source root so they can use the reference
+             implementations of src/test/java; JMH is a test-scoped dependency of this profile only. -->
+        <profile>
+            <id>benchmark</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.openjdk.jmh</groupId>
+                    <artifactId>jmh-core</artifactId>
+                    <version>${jmh.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>build-helper-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>add-benchmark-sources</id>
+                                <phase>generate-test-sources</phase>
+                                <goals>
+                                    <goal>add-test-source</goal>
+                                </goals>
+                                <configuration>
+                                    <sources>
+                                        <source>${project.basedir}/src/jmh/java</source>
+                                    </sources>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-checkstyle-plugin</artifactId>
+                        <configuration>
+                            <testSourceDirectories>
+                                <testSourceDirectory>${project.build.testSourceDirectory}</testSourceDirectory>
+                                <testSourceDirectory>${project.basedir}/src/jmh/java</testSourceDirectory>
+                            </testSourceDirectories>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <annotationProcessorPaths combine.children="append">
+                                <path>
+                                    <groupId>org.openjdk.jmh</groupId>
+                                    <artifactId>jmh-generator-annprocess</artifactId>
+                                    <version>${jmh.version}</version>
+                                </path>
+                            </annotationProcessorPaths>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>jmh</id>
+                                <phase>none</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>${java.home}/bin/java</executable>
+                                    <classpathScope>test</classpathScope>
+                                    <commandlineArgs>-classpath %classpath org.openjdk.jmh.Main ${jmh.args}</commandlineArgs>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Opt-in static analysis: ./mvnw verify -Panalysis. SpotBugs (bytecode bug patterns; effort Max, every
+             priority, reviewed exceptions in spotbugs-exclude.xml), PMD (source-level mistakes, pmd-ruleset.xml) and
+             CPD (new copy-paste of 400 tokens or more; the three known duplicated scan loops of the merge and balance
+             templates are smaller and are listed in the audit report). Any finding fails the build. -->
+        <profile>
+            <id>analysis</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.spotbugs</groupId>
+                        <artifactId>spotbugs-maven-plugin</artifactId>
+                        <configuration>
+                            <effort>Max</effort>
+                            <threshold>Low</threshold>
+                            <excludeFilterFile>${project.basedir}/spotbugs-exclude.xml</excludeFilterFile>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>spotbugs</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-pmd-plugin</artifactId>
+                        <configuration>
+                            <rulesets>
+                                <ruleset>${project.basedir}/pmd-ruleset.xml</ruleset>
+                            </rulesets>
+                            <targetJdk>${maven.compiler.release}</targetJdk>
+                            <linkXRef>false</linkXRef>
+                            <printFailingErrors>true</printFailingErrors>
+                            <minimumTokens>400</minimumTokens>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>pmd</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                    <goal>cpd-check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Opt-in Error Prone: ./mvnw clean test-compile -Perrorprone. The compiler is forked so that the module
+             exports Error Prone needs are passed to that JVM alone (no .mvn/jvm.config, which would change every
+             build). Error Prone's errors fail the build; its warnings are printed. -->
+        <profile>
+            <id>errorprone</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <fork>true</fork>
+                            <compilerArgs combine.children="append">
+                                <arg>-XDcompilePolicy=simple</arg>
+                                <arg>--should-stop=ifError=FLOW</arg>
+                                <!-- Switched off because the flagged code is deliberate here: plans are located by
+                                     identity (ReferenceEquality, IdentityHashMapUsage); the per-call thread-locals of
+                                     the Clarke-Wright templates are instance fields on purpose (ThreadLocalUsage);
+                                     the array-holding records are private snapshots (ArrayRecordComponent); the plan
+                                     code documents its use of the system zone (JavaTimeDefaultTimeZone); and
+                                     GeoJsonObject#equals compares classes so that a Point never equals a LineString
+                                     (EqualsGetClass). -->
+                                <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -Xep:ReferenceEquality:OFF -Xep:IdentityHashMapUsage:OFF -Xep:ThreadLocalUsage:OFF -Xep:ArrayRecordComponent:OFF -Xep:JavaTimeDefaultTimeZone:OFF -Xep:EqualsGetClass:OFF</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+                                <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+                                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+                                <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
+                            </compilerArgs>
+                            <annotationProcessorPaths combine.children="append">
+                                <path>
+                                    <groupId>com.google.errorprone</groupId>
+                                    <artifactId>error_prone_core</artifactId>
+                                    <version>${error-prone.version}</version>
+                                </path>
+                            </annotationProcessorPaths>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Opt-in vulnerability scan of the dependencies (OWASP Dependency-Check against the NVD):
+               NVD_API_KEY=... ./mvnw verify -Pdependency-check -DskipTests
+             The plugin needs an NVD API key (free, https://nvd.nist.gov/developers/request-an-api-key), read here from
+             the NVD_API_KEY environment variable; without one it stops with "Invalid API Key". The first run downloads
+             the NVD data. A dependency with a CVSS score of 7 or more fails the build. -->
+        <profile>
+            <id>dependency-check</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.owasp</groupId>
+                        <artifactId>dependency-check-maven</artifactId>
+                        <configuration>
+                            <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
+                            <failBuildOnCVSS>7</failBuildOnCVSS>
+                            <formats>
+                                <format>HTML</format>
+                                <format>JSON</format>
+                            </formats>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>dependency-check</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+        <!-- Opt-in API compatibility check against the last release: ./mvnw verify -Papi-compat -DskipTests. Revapi
+             compares the packaged jar with ${api.baseline.version} and fails on a change that breaks, or may break,
+             binary or source compatibility; additions are allowed. See the README for how to put the baseline into
+             the local repository. -->
+        <profile>
+            <id>api-compat</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.revapi</groupId>
+                        <artifactId>revapi-maven-plugin</artifactId>
+                        <configuration>
+                            <oldArtifacts>
+                                <artifact>${project.groupId}:${project.artifactId}:${api.baseline.version}</artifact>
+                            </oldArtifacts>
+                            <checkDependencies>false</checkDependencies>
+                            <!-- revapi.json: the optional Jackson dependency is not on Revapi's class path, so types
+                                 of it that appear in signatures are compared by name ("missing-classes": ignore);
+                                 and the justified differences since the baseline, to be emptied when the baseline
+                                 moves to the next release. -->
+                            <analysisConfigurationFiles>
+                                <configurationFile>
+                                    <path>${project.basedir}/revapi.json</path>
+                                </configurationFile>
+                            </analysisConfigurationFiles>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>api-compat</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
                                 </goals>
                             </execution>
                         </executions>
