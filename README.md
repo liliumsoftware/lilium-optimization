@@ -170,6 +170,8 @@ Contracts every caller must respect:
   improvements only. Assignment repair and destroy-repair stop at a cap (100 000 moves / passes, logged at WARN);
   exchange/relocate restart after every accepted move and have no cap, so a hook that accepts ties can loop forever.
 
+Cost models can opt into edge-sum evaluation through <code>isEdgeAdditive()</code>. The default is false.
+
 ## Package structure
 
 ```

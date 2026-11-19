@@ -33,6 +33,8 @@ import java.util.Map;
  */
 public class MatrixCostCalculation extends PathCostCalculation<TestPlan, TestNode, Object> {
 
+    private boolean edgeAdditive;
+
     public MatrixCostCalculation() {
         this(OptimizationType.NO_RESTRICTION, Map.of());
     }
@@ -51,6 +53,21 @@ public class MatrixCostCalculation extends PathCostCalculation<TestPlan, TestNod
             }
         }
         return matrix;
+    }
+
+    /**
+     * Declares the {@link #isEdgeAdditive()} capability, which holds for {@link TestPlan}s whose cost multiplier is
+     * {@code 1} (the default): their cost is the plain Manhattan sum of their edges. Tests that use
+     * {@code SpeedAwareAssignment} or another cost multiplier must not declare it.
+     */
+    public MatrixCostCalculation declareEdgeAdditive() {
+        this.edgeAdditive = true;
+        return this;
+    }
+
+    @Override
+    public boolean isEdgeAdditive() {
+        return edgeAdditive;
     }
 
     /**

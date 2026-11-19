@@ -385,6 +385,11 @@ public abstract class PathCostCalculation<P
         return Math.max(rankOf(closest, before), rankOf(closest, after));
     }
 
+    /**
+     * Position of {@code node} in a ranking. A scan from the front, which ends at the rank: the neighbours a stop has
+     * in a route are usually among its nearest nodes, so this is short where it is called most. (Counting the rank
+     * from the matrix row instead always costs a full row and measured slower from a few hundred nodes on.)
+     */
     private int rankOf(List<N> closest, N node) {
         for (int i = 0; i < closest.size(); i++) {
             if (closest.get(i).getCode().equals(node.getCode())) {
