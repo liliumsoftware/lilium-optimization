@@ -17,6 +17,7 @@
 package com.github.liliumsoftware.optimization.support;
 
 import com.github.liliumsoftware.optimization.domain.Nodeable;
+import com.github.liliumsoftware.optimization.domain.Planable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -69,7 +70,7 @@ public final class PlanInvariants {
 
     // ---------------------------------------------------------------- customer conservation
 
-    public static List<TestNode> customersOf(Collection<TestPlan> plans) {
+    public static List<TestNode> customersOf(Collection<? extends Planable<?, TestNode, TestTrackable>> plans) {
         List<TestNode> customers = new ArrayList<>();
         plans.forEach(plan -> customers.addAll(plan.getCustomers()));
         return customers;
@@ -79,14 +80,15 @@ public final class PlanInvariants {
      * Every required customer appears in exactly one plan exactly once, and nothing else appears. Catches both
      * dropped and duplicated/invented customers in a single assertion.
      */
-    public static void assertAllCustomersVisitedExactlyOnce(Collection<TestPlan> plans, Collection<TestNode> required) {
+    public static void assertAllCustomersVisitedExactlyOnce(
+            Collection<? extends Planable<?, TestNode, TestTrackable>> plans, Collection<TestNode> required) {
         List<String> visited = customersOf(plans).stream().map(TestNode::getCode).toList();
         List<String> expected = required.stream().map(TestNode::getCode).toList();
         assertThat(visited).as("every required customer visited exactly once, none invented")
                 .containsExactlyInAnyOrderElementsOf(expected);
     }
 
-    public static void assertNoDuplicateCustomers(Collection<TestPlan> plans) {
+    public static void assertNoDuplicateCustomers(Collection<? extends Planable<?, TestNode, TestTrackable>> plans) {
         List<String> visited = customersOf(plans).stream().map(TestNode::getCode).toList();
         assertThat(visited).as("no customer served twice").doesNotHaveDuplicates();
     }
@@ -97,8 +99,8 @@ public final class PlanInvariants {
      * The node layout contract every algorithm assumes: {@code ORIGIN, CUSTOMER…, DESTINATION} with the
      * destination optional (open plan), exactly one origin, and no interior depot node.
      */
-    public static void assertNodeLayout(Collection<TestPlan> plans) {
-        for (TestPlan plan : plans) {
+    public static void assertNodeLayout(Collection<? extends Planable<?, TestNode, TestTrackable>> plans) {
+        for (Planable<?, TestNode, TestTrackable> plan : plans) {
             List<TestNode> nodes = plan.getNodes();
             assertThat(nodes).as("plan %s is not empty", plan.getCode()).isNotEmpty();
             assertThat(nodes).as("plan %s holds no null node", plan.getCode()).doesNotContainNull();
@@ -122,8 +124,9 @@ public final class PlanInvariants {
     /**
      * Every plan begins at {@code origin} and, when the fixture has one, ends at {@code destination}.
      */
-    public static void assertStartsAndEndsAtDepot(Collection<TestPlan> plans, TestNode origin, TestNode destination) {
-        for (TestPlan plan : plans) {
+    public static void assertStartsAndEndsAtDepot(Collection<? extends Planable<?, TestNode, TestTrackable>> plans,
+            TestNode origin, TestNode destination) {
+        for (Planable<?, TestNode, TestTrackable> plan : plans) {
             assertThat(plan.getNodes().getFirst()).as("plan %s starts at the depot", plan.getCode()).isEqualTo(origin);
             if (destination != null) {
                 assertThat(plan.getNodes().getLast()).as("plan %s returns to the depot", plan.getCode())
@@ -132,8 +135,8 @@ public final class PlanInvariants {
         }
     }
 
-    public static void assertNoEmptyPlans(Collection<TestPlan> plans) {
-        for (TestPlan plan : plans) {
+    public static void assertNoEmptyPlans(Collection<? extends Planable<?, TestNode, TestTrackable>> plans) {
+        for (Planable<?, TestNode, TestTrackable> plan : plans) {
             assertThat(plan.getCustomerCount()).as("plan %s serves at least one customer", plan.getCode()).isPositive();
         }
     }
@@ -154,8 +157,8 @@ public final class PlanInvariants {
 
     // ---------------------------------------------------------------- feasibility / resources
 
-    public static void assertEveryPlanHasTrackable(Collection<TestPlan> plans) {
-        for (TestPlan plan : plans) {
+    public static void assertEveryPlanHasTrackable(Collection<? extends Planable<?, TestNode, TestTrackable>> plans) {
+        for (Planable<?, TestNode, TestTrackable> plan : plans) {
             assertThat(plan.getTrackable()).as("plan %s has a resource assigned", plan.getCode()).isNotNull();
         }
     }
@@ -163,9 +166,13 @@ public final class PlanInvariants {
     /**
      * No resource unit serves two plans at once — the fleet-size constraint.
      */
-    public static void assertTrackablesAreDistinct(Collection<TestPlan> plans) {
-        List<TestTrackable> assigned = plans.stream().map(TestPlan::getTrackable).filter(java.util.Objects::nonNull)
-                .toList();
+    public static void assertTrackablesAreDistinct(Collection<? extends Planable<?, TestNode, TestTrackable>> plans) {
+        List<TestTrackable> assigned = new ArrayList<>();
+        for (Planable<?, TestNode, TestTrackable> plan : plans) {
+            if (plan.getTrackable() != null) {
+                assigned.add(plan.getTrackable());
+            }
+        }
         assertThat(assigned).as("each resource unit serves at most one plan").doesNotHaveDuplicates();
     }
 
@@ -173,8 +180,9 @@ public final class PlanInvariants {
      * Capacity as {@link TestAssignment} defines it: a plan's customer count never exceeds its resource's
      * capacity.
      */
-    public static void assertCustomerCountWithinCapacity(Collection<TestPlan> plans) {
-        for (TestPlan plan : plans) {
+    public static void assertCustomerCountWithinCapacity(
+            Collection<? extends Planable<?, TestNode, TestTrackable>> plans) {
+        for (Planable<?, TestNode, TestTrackable> plan : plans) {
             if (plan.getTrackable() == null) {
                 continue;
             }
@@ -199,12 +207,19 @@ public final class PlanInvariants {
     // ---------------------------------------------------------------- composite
 
     /**
-     * The full "this is a valid solution" bundle: layout, depot endpoints, customer conservation, distinct
-     * resources, capacity, and truthful costs. Used by the integration and property tests so a single call
-     * covers every structural guarantee.
+     * The full "this is a structurally valid solution" bundle: layout, depot endpoints, customer conservation
+     * (every required customer exactly once, none invented), distinct resources and capacity. Used by the integration
+     * and property tests so a single call covers every structural guarantee.
+     *
+     * <p>It checks <em>no cost</em>: a {@link TestPlan} derives {@code getCost()} from its stops, so comparing that
+     * with the reference cost would compare the oracle with itself. Cost truthfulness is asserted separately, by
+     * {@link #assertLibraryCostMatchesIndependentCost} for the library's own sum over its matrix and by
+     * {@link MatrixOracle#assertCachedCostsAreTruthful} for plans that cache their cost. It does not require every
+     * plan to hold a resource either ({@link #assertEveryPlanHasTrackable}); a plan without one is only skipped by
+     * the capacity check.
      */
-    public static void assertValidSolution(Collection<TestPlan> plans, TestNode origin, TestNode destination,
-            Collection<TestNode> requiredCustomers) {
+    public static void assertValidSolution(Collection<? extends Planable<?, TestNode, TestTrackable>> plans,
+            TestNode origin, TestNode destination, Collection<TestNode> requiredCustomers) {
         assertNodeLayout(plans);
         assertStartsAndEndsAtDepot(plans, origin, destination);
         assertNoDuplicateCustomers(plans);

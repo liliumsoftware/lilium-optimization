@@ -67,8 +67,12 @@ public final class Problems {
 
     /**
      * Three collinear customers with a closed return to the depot: O(0,0), A(0,10), B(0,20), C(0,30),
-     * D(0,0) as the return depot. The unique cheapest closed tour is O-A-B-C-D at cost 30 + 30 = 60; any
-     * other permutation is strictly worse (e.g. O-B-A-C-D = 20+10+20+30 = 80).
+     * D(0,0) as the return depot. A closed tour on a line costs at least twice the distance of the farthest customer,
+     * 60, and four of the six orders reach that: O-A-B-C-D = 10+10+10+30, O-A-C-B-D = 10+20+10+20,
+     * O-B-C-A-D = 20+10+20+10 and O-C-B-A-D = 30+10+10+10 (each drives out to C and back without doubling back
+     * twice). Only O-B-A-C-D = 20+10+20+30 and O-C-A-B-D = 30+20+10+20 cost 80. The optimum is therefore
+     * <em>not</em> unique: a test that expects exactly O-A-B-C-D relies on the tie-breaks of the algorithm under test,
+     * not on the cost.
      */
     public static Problem collinearClosed() {
         return new Problem("collinearClosed", TestNode.origin("O", 0, 0), TestNode.destination("D", 0, 0),
@@ -204,6 +208,16 @@ public final class Problems {
         }
         return new Problem("random(seed=" + seed + ")", TestNode.origin("O", 0, 0), null,
                 Collections.unmodifiableList(customers), fleet);
+    }
+
+    /**
+     * {@link #random} with a return depot {@code D} at the origin's coordinates, so every route is a closed tour
+     * {@code O, customers…, D}. Same customers and fleet as the open instance of the same seed.
+     */
+    public static Problem randomClosed(long seed, int customerCount, int vehicleCount, int capacity, int span) {
+        Problem open = random(seed, customerCount, vehicleCount, capacity, span);
+        return new Problem("randomClosed(seed=" + seed + ")", open.origin(), TestNode.destination("D", 0, 0),
+                open.customers(), open.trackables());
     }
 
     // ---------------------------------------------------------------- generated instances
