@@ -140,7 +140,7 @@ public abstract class AbstractSplitAlgorithm<P
      * @return the fleet order; by {@link Trackable#getCode() code} unless overridden
      */
     protected Comparator<T> comparator() {
-        return Comparator.comparing(T::getCode);
+        return Comparator.comparing(Trackable::getCode);
     }
 
     /**
