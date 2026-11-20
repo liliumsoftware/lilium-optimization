@@ -58,6 +58,28 @@ public interface CostCalculation<P extends Planable<P, N, ?>, N extends Nodeable
     }
 
     /**
+     * Capability contract: whether every plan's cost is <em>edge-additive</em>, so that the cost change of a move can
+     * be computed from the edges the move removes and adds instead of by recosting the changed plans.
+     *
+     * <p>Return {@code true} only if, for every plan the algorithms see, {@link Planable#getCost()} equals the sum of
+     * {@link #calculateCost(Nodeable, Nodeable)} over its consecutive nodes, whatever the plan, its resource, its zone
+     * or any other state: the plan-aware hook {@link #calculateCost(Planable, Nodeable, Nodeable)} must then agree
+     * with the plan-independent edge cost, and a cost that depends on the assigned resource, or a fixed cost per plan
+     * added in {@code getCost()}, rules it out. The matrix may be asymmetric. Algorithms that use the capability
+     * (delta evaluation in the local searches, insertion and the route-exchange operators) fall back to recosting
+     * whole candidate plans when it is {@code false}, so a wrong {@code true} silently corrupts the search while a
+     * wrong {@code false} only costs time.
+     *
+     * <p>The default is {@code false}: the library never assumes anything about a consumer's cost function.
+     *
+     * @return {@code true} if plan costs are the plain sum of their edge costs
+     * @since 3.2.0
+     */
+    default boolean isEdgeAdditive() {
+        return false;
+    }
+
+    /**
      * Cost of the directed edge {@code start -> end}.
      *
      * <p>The default throws {@link UnsupportedOperationException}; implementations that rely on the default
