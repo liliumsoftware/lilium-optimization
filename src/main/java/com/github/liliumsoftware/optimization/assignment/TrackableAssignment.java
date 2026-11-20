@@ -70,6 +70,14 @@ import java.util.stream.IntStream;
  * the second-dispatch variant, whose mutators are synchronized and must not race with in-flight assignments; the field
  * is {@code volatile} so a replaced pool is seen by every thread.
  *
+ * <p><strong>Algorithm.</strong> A greedy assignment in plan order (each plan takes the first unit its hook accepts
+ * from the pool sorted by {@link #comparator(Planable)}), followed by three first-improvement repair passes: {@link
+ * #relocate} (one hand-over at a time), {@link #exchange} and {@link #reassign}. It is deterministic and fast, but it
+ * is not a maximum matching: the relocate pass looks one hand-over deep, so it can leave a plan without a unit although
+ * an assignment of every plan exists that needs two or more simultaneous hand-overs, and the algorithms built on it
+ * then treat that candidate as not servable. For m plans and u units the greedy step costs O(m·u log u); each relocate
+ * or exchange probe copies all m plans.
+ *
  * @param <P> the plan type
  * @param <T> the resource type being assigned
  */
@@ -197,7 +205,7 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
             return false;
         }
         List<T> tempTrackables = new ArrayList<>(this.currentTrackables);
-        tempTrackables.removeAll(plans.stream().map(P::getTrackable).toList());
+        tempTrackables.removeAll(plans.stream().map(Planable::getTrackable).toList());
         tempTrackables.sort(comparator(plan));
         return this.assign(plan, tempTrackables);
     }
@@ -304,12 +312,17 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
     }
 
     /**
-     * Whether an assignment against {@code otherPlans}, a list made by {@link #withoutIdleUnits}, could have used one
+     * Whether an assignment against {@code otherPlans}, a list made by {@link #withoutIdleUnits}, was seen to want one
      * of the idle units it was denied. {@link #assign(List, List)} records it when a plan stayed without a resource
      * that an idle unit accepts, or an idle unit of another category would have made an assigned plan cheaper
-     * ({@link #compareReassign}); {@link #assignGreedy} records it only on a refusal. The flag is never cleared. Only
-     * such a group can gain from the idle units, so {@code ZoneGroups} gives only these groups their ordered second
-     * pass.
+     * ({@link #compareReassign}); {@link #assignGreedy} records it only on a refusal. The flag is never cleared, and
+     * {@code ZoneGroups} gives only the flagged groups their ordered second pass.
+     *
+     * <p>The test is a cheap, per-plan heuristic, not a proof: it looks at one plan and one idle unit at a time. A
+     * group stays unflagged although idle units could help it when the help needs a hand-over (an idle unit would let
+     * an assigned plan release the unit an unassigned plan needs), and when the unit it could use was not idle when
+     * the list was made but is freed by another group during the parallel phase. Such a group keeps its phase-1
+     * result, which is valid but may be worse than what a run over all plans as one group would find.
      *
      * @param otherPlans a list previously passed as {@code otherPlans}
      * @return the recorded flag for a {@link #withoutIdleUnits} list; {@code false} for any other list
@@ -367,8 +380,8 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      */
     public List<P> withoutIdleUnits(List<P> otherPlans, List<P> plans) {
         List<T> idle = new ArrayList<>(this.currentTrackables);
-        idle.removeAll(otherPlans.stream().map(P::getTrackable).toList());
-        idle.removeAll(plans.stream().map(P::getTrackable).toList());
+        idle.removeAll(otherPlans.stream().map(Planable::getTrackable).toList());
+        idle.removeAll(plans.stream().map(Planable::getTrackable).toList());
         return new HeldUnitsOnly<>(List.copyOf(otherPlans), List.copyOf(idle));
     }
 
@@ -380,7 +393,7 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      */
     public boolean hasIdleUnits(List<P> plans) {
         List<T> idle = new ArrayList<>(this.currentTrackables);
-        idle.removeAll(plans.stream().map(P::getTrackable).toList());
+        idle.removeAll(plans.stream().map(Planable::getTrackable).toList());
         return !idle.isEmpty();
     }
 
@@ -390,7 +403,7 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      */
     private List<T> available(List<P> otherPlans) {
         List<T> pool = new ArrayList<>(this.currentTrackables);
-        pool.removeAll(otherPlans.stream().map(P::getTrackable).toList());
+        pool.removeAll(otherPlans.stream().map(Planable::getTrackable).toList());
         if (otherPlans instanceof HeldUnitsOnly<?, ?> restricted) {
             @SuppressWarnings("unchecked")
             List<T> idle = (List<T>) restricted.idle();
@@ -437,7 +450,7 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
             return false;
         }
         List<T> tempTrackables = new ArrayList<>(trackables);
-        tempTrackables.removeAll(plans.stream().map(P::getTrackable).toList());
+        tempTrackables.removeAll(plans.stream().map(Planable::getTrackable).toList());
         tempTrackables.sort(comparator(plan));
         return this.assign(plan, tempTrackables);
     }
@@ -520,9 +533,12 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * {@link #assign(Planable, Trackable)}, then the donor is offered, through {@link #assign(Planable, List)}, the
      * units of {@code trackables} that no plan holds, sorted by {@link #comparator(Planable)} for the donor (the copy
      * of the donor, still holding the unit it hands over). The move is accepted when both succeed and
-     * {@link #compareRelocate} approves; the content of {@code plans} is then replaced by the copies. Every accepted
-     * move leaves one more plan holding a unit, so the pass terminates; it never consults the plans' {@code equals},
-     * and the move cap shared by every repair loop (100 000, logged at WARN) applies as well.
+     * {@link #compareRelocate} approves; the content of {@code plans} is then replaced by the copies. Otherwise the
+     * probe is discarded: the pass only ever hands a unit over, it never gives an unassigned plan a free unit directly
+     * (the greedy step before it has already offered every free unit), and the outcome for a pair does not depend on
+     * which of the two plans comes first in {@code plans}. Every accepted move leaves one more plan holding a unit, so
+     * the pass terminates; it never consults the plans' {@code equals}, and the move cap shared by every repair loop
+     * (100 000, logged at WARN) applies as well.
      *
      * @param plans      the plans to repair; must be mutable, its elements are replaced by copies on every accepted
      *                   move
@@ -545,28 +561,15 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
                     if ((firstPlan.getTrackable() == null) == (secondPlan.getTrackable() == null)) {
                         continue;
                     }
-                    List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
-                    P tempFirstPlan = tempPlans.get(i);
-                    P tempSecondPlan = tempPlans.get(j);
-
-                    if (tempSecondPlan.getTrackable() != null
-                            && tempFirstPlan.getTrackable() == null
-                            && assign(tempFirstPlan, tempSecondPlan.getTrackable())
-                            && assign(tempSecondPlan, replacements(trackables, tempPlans, tempSecondPlan))
-                            && tempSecondPlan.getTrackable() != null
-                            && compareRelocate(tempPlans, plans)) {
-                        plans.clear();
-                        plans.addAll(tempPlans);
-                        moved = true;
-                        moves++;
-                        if (log.isTraceEnabled()) {
-                            log.trace(getMessage(firstPlan, secondPlan));
-                        }
-                    } else if (tempFirstPlan.getTrackable() != null
-                            && tempSecondPlan.getTrackable() == null
-                            && assign(tempSecondPlan, tempFirstPlan.getTrackable())
-                            && assign(tempFirstPlan, replacements(trackables, tempPlans, tempFirstPlan))
-                            && tempFirstPlan.getTrackable() != null
+                    List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
+                    // Which plan gives and which receives is read from the originals, once: the probe below changes
+                    // the copies, and deciding on them made the outcome depend on the order of the two plans.
+                    boolean firstReceives = firstPlan.getTrackable() == null;
+                    P recipient = tempPlans.get(firstReceives ? i : j);
+                    P donor = tempPlans.get(firstReceives ? j : i);
+                    if (assign(recipient, donor.getTrackable())
+                            && assign(donor, replacements(trackables, tempPlans, donor))
+                            && donor.getTrackable() != null
                             && compareRelocate(tempPlans, plans)) {
                         plans.clear();
                         plans.addAll(tempPlans);
@@ -635,7 +638,7 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
                             || getCategory(firstPlan.getTrackable()).equals(getCategory(secondPlan.getTrackable()))) {
                         continue;
                     }
-                    List<P> tempPlans = plans.stream().map(P::copy).toList();
+                    List<P> tempPlans = plans.stream().map(Planable::copy).toList();
                     P tempFirstPlan = tempPlans.get(i);
                     P tempSecondPlan = tempPlans.get(j);
 
@@ -679,48 +682,53 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * {@link #compareReassign} approves. A unit is idle when it is in {@code trackables} and no plan of {@code plans}
      * holds it; plans without a unit are left alone. Every candidate is probed on a fresh copy of the plan through
      * {@link #assign(Planable, Trackable)}, so a refused or rejected probe never leaks into the next one; an accepted
-     * copy replaces the plan at its position and the scan restarts from the first plan. The pass ends once a full scan
-     * accepts no move. With the default hook every accepted move strictly lowers that plan's cost, so the pass
-     * terminates; the move cap shared by every repair loop (100 000, logged at WARN) counts every accepted move, so an
-     * overridden hook that accepts ties cannot loop forever.
+     * copy replaces the plan at its position and the scan restarts from the first plan. The pass ends once a scan has
+     * passed every plan without accepting a move. With the default hook every accepted move strictly lowers that plan's
+     * cost, so the pass terminates; the move cap shared by every repair loop (100 000, logged at WARN) counts every
+     * accepted move, so an overridden hook that accepts ties cannot loop forever.
      *
      * @param plans      the plans to repair; must support {@code set}, its elements may be replaced by copies
      * @param trackables the pool idle units are taken from; not modified
      */
     protected void reassign(List<P> plans, List<T> trackables) {
-        boolean moved;
         int moves = 0;
-        do {
-            moved = false;
-            for (int i = 0; i < plans.size(); i++) {
-                if (isMoveLimitReached(moves, "reassign")) {
-                    return;
-                }
-                P plan = plans.get(i);
-                if (plan.getTrackable() == null) {
+        // The idle units change only when a move is accepted, so they are listed once per accepted move rather than
+        // once per plan; the scan restarts from the first plan after every accepted move and ends when it has passed
+        // every plan without one.
+        List<T> idle = idleUnits(plans, trackables);
+        for (int i = 0; i < plans.size(); i++) {
+            if (isMoveLimitReached(moves, "reassign")) {
+                return;
+            }
+            P plan = plans.get(i);
+            if (plan.getTrackable() == null) {
+                continue;
+            }
+            TrackableCategory category = getCategory(plan.getTrackable());
+            for (T trackable : idle) {
+                if (category.equals(getCategory(trackable))) {
                     continue;
                 }
-                TrackableCategory category = getCategory(plan.getTrackable());
-                List<T> idle = trackables.stream().filter(t -> plans.stream()
-                        .noneMatch(p -> t.equals(p.getTrackable()))).toList();
-                for (T trackable : idle) {
-                    if (category.equals(getCategory(trackable))) {
-                        continue;
+                P newPlan = plan.copy();
+                if (assign(newPlan, trackable) && compareReassign(plan, newPlan)) {
+                    plans.set(i, newPlan);
+                    moves++;
+                    if (log.isTraceEnabled()) {
+                        log.trace(getMessage(plan, newPlan));
                     }
-                    P newPlan = plan.copy();
-                    if (assign(newPlan, trackable) && compareReassign(plan, newPlan)) {
-                        plans.set(i, newPlan);
-                        moved = true;
-                        moves++;
-                        if (log.isTraceEnabled()) {
-                            log.trace(getMessage(plan, newPlan));
-                        }
-                        i = -1;
-                        break;
-                    }
+                    idle = idleUnits(plans, trackables);
+                    i = -1;
+                    break;
                 }
             }
-        } while (moved);
+        }
+    }
+
+    /**
+     * The units of {@code trackables} that no plan of {@code plans} holds, in the order of {@code trackables}.
+     */
+    private List<T> idleUnits(List<P> plans, List<T> trackables) {
+        return trackables.stream().filter(t -> plans.stream().noneMatch(p -> t.equals(p.getTrackable()))).toList();
     }
 
     /**

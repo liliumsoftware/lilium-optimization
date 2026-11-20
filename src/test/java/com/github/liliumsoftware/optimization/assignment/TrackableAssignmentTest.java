@@ -57,6 +57,10 @@ class TrackableAssignmentTest {
         return pool.stream().filter(t -> t.toString().equals(name)).findFirst().orElseThrow();
     }
 
+    private static List<String> units(List<TestPlan> plans) {
+        return plans.stream().map(p -> p.getCode() + "=" + p.getTrackable()).toList();
+    }
+
     private TestPlan plan(String code, int customerCount) {
         List<TestNode> nodes = new ArrayList<>();
         nodes.add(origin);
@@ -85,7 +89,8 @@ class TrackableAssignmentTest {
         boolean assigned = assignment.assign(plans);
 
         assertThat(assigned).as("a single unit cannot cover two plans").isFalse();
-        PlanInvariants.assertTrackablesAreDistinct(plans);
+        // The first plan keeps the unit it was given; the second is refused, which leaves it without one.
+        assertThat(units(plans)).containsExactly("p1=T1#0", "p2=null");
     }
 
     @Test
@@ -95,9 +100,8 @@ class TrackableAssignmentTest {
         List<TestPlan> plans = List.of(plan("p1", 1), plan("p2", 2), plan("p3", 3));
 
         assertThat(assignment.assign(plans)).isTrue();
-        PlanInvariants.assertEveryPlanHasTrackable(plans);
-        PlanInvariants.assertTrackablesAreDistinct(plans);
-        PlanInvariants.assertCustomerCountWithinCapacity(plans);
+        // Equal capacities, so the code breaks the tie: every plan takes the first unit still free.
+        assertThat(units(plans)).containsExactly("p1=T1#0", "p2=T2#0", "p3=T3#0");
     }
 
     @Test
@@ -107,10 +111,12 @@ class TrackableAssignmentTest {
 
         List<TestPlan> three = List.of(plan("p1", 1), plan("p2", 1), plan("p3", 1));
         assertThat(assignment.assign(three)).isTrue();
-        PlanInvariants.assertTrackablesAreDistinct(three);
+        // The units are numbered from 0 in fleet order and, being equal for the comparator, handed out in that order.
+        assertThat(units(three)).containsExactly("p1=T#0", "p2=T#1", "p3=T#2");
 
         List<TestPlan> four = List.of(plan("q1", 1), plan("q2", 1), plan("q3", 1), plan("q4", 1));
         assertThat(assignment.assign(four)).isFalse();
+        assertThat(units(four)).containsExactly("q1=T#0", "q2=T#1", "q3=T#2", "q4=null");
     }
 
     @Test
@@ -156,7 +162,9 @@ class TrackableAssignmentTest {
 
         TestPlan newPlan = plan("p2", 1);
         assertThat(assignment.assign(existing, newPlan)).isTrue();
-        assertThat(newPlan.getTrackable()).isNotEqualTo(existing.getFirst().getTrackable());
+        // T1 ranks first for the comparator but p1 holds it
+        assertThat(existing.getFirst().getTrackable()).hasToString("T1#0");
+        assertThat(newPlan.getTrackable()).hasToString("T2#0");
     }
 
     @Test
@@ -164,8 +172,11 @@ class TrackableAssignmentTest {
         TestAssignment assignment = new TestAssignment(List.of(new TestTrackable("T1", 5)));
         List<TestPlan> existing = new ArrayList<>(List.of(plan("p1", 1)));
         assignment.assign(existing);
+        TestPlan newPlan = plan("p2", 1);
 
-        assertThat(assignment.assign(existing, plan("p2", 1))).isFalse();
+        assertThat(assignment.assign(existing, newPlan)).isFalse();
+        assertThat(newPlan.getTrackable()).as("the refused plan holds nothing").isNull();
+        assertThat(units(existing)).as("and the unit stays where it was").containsExactly("p1=T1#0");
     }
 
     @Test
@@ -179,15 +190,18 @@ class TrackableAssignmentTest {
 
     @Test
     void assignWithTrackablesDrawsOnlyFromTheGivenSubPool() {
-        TestTrackable inPool = new TestTrackable("T1", 5);
-        TestAssignment assignment = new TestAssignment(List.of(inPool, new TestTrackable("T2", 5)));
+        // The sub-pool is the unit the comparator ranks last: drawing from the whole pool would hand out T1.
+        TestTrackable inPool = new TestTrackable("T2", 5);
+        TestAssignment assignment = new TestAssignment(List.of(new TestTrackable("T1", 5), inPool));
         List<TestPlan> plans = List.of(plan("p1", 1));
 
         assertThat(assignment.assignWithTrackables(plans, List.of(inPool))).isTrue();
-        assertThat(plans.getFirst().getTrackable()).isEqualTo(inPool);
+        assertThat(plans.getFirst().getTrackable()).isSameAs(inPool);
 
-        assertThat(assignment.assignWithTrackables(List.of(plan("a", 1), plan("b", 1)), List.of(inPool)))
+        List<TestPlan> two = List.of(plan("a", 1), plan("b", 1));
+        assertThat(assignment.assignWithTrackables(two, List.of(inPool)))
                 .as("a one-unit sub-pool cannot cover two plans").isFalse();
+        assertThat(units(two)).containsExactly("a=T2#0", "b=null");
     }
 
     @Test
@@ -224,8 +238,11 @@ class TrackableAssignmentTest {
 
             assertThat(assignment.assign(new ArrayList<>(), plans))
                     .as("strandedFirst=%s", strandedFirst).isTrue();
-            PlanInvariants.assertEveryPlanHasTrackable(plans);
-            PlanInvariants.assertTrackablesAreDistinct(plans);
+            // Largest first: with the big plan in front the greedy step already gives it "big"; with the small plan in
+            // front that plan grabs "big", the big plan is stranded and the relocate pass hands "big" over. Either way
+            // the only assignment the capacities allow.
+            assertThat(units(plans)).as("strandedFirst=%s", strandedFirst)
+                    .containsExactlyInAnyOrder("big-plan=big#0", "small-plan=small#0");
         }
     }
 
@@ -233,13 +250,17 @@ class TrackableAssignmentTest {
     void assignWithTrackableProbesOnACopyBeforeCommitting() {
         TestAssignment assignment = new TestAssignment(List.of(new TestTrackable("T1", 1)));
         TestPlan tooBig = plan("p", 3);
+        TestTrackable held = new TestTrackable("held", 9);
+        tooBig.setTrackable(held);
 
         assertThat(assignment.assignWithTrackable(tooBig, new TestTrackable("T1", 1))).isFalse();
-        assertThat(tooBig.getTrackable()).as("a rejected probe leaves the plan untouched").isNull();
+        // The hook clears the unit of a plan it refuses; had it been asked on the plan itself, "held" would be gone.
+        assertThat(tooBig.getTrackable()).as("a rejected probe leaves the plan untouched").isSameAs(held);
 
         TestPlan fits = plan("q", 1);
-        assertThat(assignment.assignWithTrackable(fits, new TestTrackable("T1", 1))).isTrue();
-        assertThat(fits.getTrackable()).isNotNull();
+        TestTrackable given = new TestTrackable("T1", 1);
+        assertThat(assignment.assignWithTrackable(fits, given)).isTrue();
+        assertThat(fits.getTrackable()).isSameAs(given);
     }
 
     // ---------------------------------------------------------------- repair passes
@@ -267,6 +288,8 @@ class TrackableAssignmentTest {
         List<TestPlan> plans = new ArrayList<>(List.of(plan("p1", 1), plan("p2", 1)));
 
         assertThat(assignment.assign(new ArrayList<>(), plans)).isFalse();
+        // p1 took the only unit in the greedy step; handing it over would strand p1 instead, so nothing moves.
+        assertThat(units(plans)).containsExactly("p1=only#0", "p2=null");
     }
 
     @Test
@@ -278,8 +301,8 @@ class TrackableAssignmentTest {
         List<TestPlan> plans = new ArrayList<>(List.of(plan("mine", 1)));
 
         assertThat(assignment.assign(otherPlans, plans)).isTrue();
-        assertThat(plans.getFirst().getTrackable())
-                .isNotEqualTo(otherPlans.getFirst().getTrackable());
+        assertThat(units(otherPlans)).containsExactly("other=T1#0");
+        assertThat(units(plans)).containsExactly("mine=T2#0");
     }
 
     @Test
@@ -310,16 +333,24 @@ class TrackableAssignmentTest {
     @Test
     void exchangeLeavesAssignmentsAloneWhenCostIsResourceIndependent() {
         // With TestAssignment's resource-independent cost model no swap can ever improve the objective, so the
-        // repair pass must be a no-op rather than churning assignments.
+        // repair pass must be a no-op rather than churning assignments. The two units are of different categories
+        // (capacity 5 and 6) and each carries either plan, so the swap is really probed and it is the cost comparison,
+        // a tie, that refuses it: units of one category would not be probed at all.
         TestAssignment assignment = new TestAssignment(List.of(
-                new TestTrackable("T1", 5), new TestTrackable("T2", 5)));
-        List<TestPlan> plans = new ArrayList<>(List.of(plan("p1", 1), plan("p2", 2)));
+                new TestTrackable("T1", 5), new TestTrackable("T2", 6)));
+        TestPlan p1 = plan("p1", 1);
+        TestPlan p2 = plan("p2", 2);
+        List<TestPlan> plans = new ArrayList<>(List.of(p1, p2));
         assignment.assign(plans);
-        List<TestTrackable> before = plans.stream().map(TestPlan::getTrackable).toList();
+        assertThat(units(plans)).containsExactly("p1=T1#0", "p2=T2#0");
 
         assignment.repairExchange(plans);
 
-        assertThat(plans.stream().map(TestPlan::getTrackable)).isEqualTo(before);
+        assertThat(units(plans)).containsExactly("p1=T1#0", "p2=T2#0");
+        // An accepted swap replaces the plans by copies; a rule accepting ties would swap back and forth and could
+        // end on the units it started from, but never on the objects it started from.
+        assertThat(plans.get(0)).isSameAs(p1);
+        assertThat(plans.get(1)).isSameAs(p2);
     }
 
     @Test
@@ -343,6 +374,7 @@ class TrackableAssignmentTest {
         List<TestPlan> plans = new ArrayList<>(List.of(plan("p1", 1), plan("p2", 1)));
 
         assertThat(assignment.assignAndExchange(plans)).isFalse();
+        assertThat(units(plans)).containsExactly("p1=only#0", "p2=null");
     }
 
     @Test
@@ -352,8 +384,7 @@ class TrackableAssignmentTest {
         List<TestPlan> plans = new ArrayList<>(List.of(plan("p1", 1), plan("p2", 1)));
 
         assertThat(assignment.assignAndExchange(plans)).isTrue();
-        PlanInvariants.assertEveryPlanHasTrackable(plans);
-        PlanInvariants.assertTrackablesAreDistinct(plans);
+        assertThat(units(plans)).containsExactly("p1=T1#0", "p2=T2#0");
     }
 
     // ---------------------------------------------------------------- variants
@@ -652,9 +683,9 @@ class TrackableAssignmentTest {
         boolean rescued = assignment.repairRelocate(plans, assignment.pool());
 
         assertThat(rescued).isTrue();
-        PlanInvariants.assertEveryPlanHasTrackable(plans);
-        PlanInvariants.assertTrackablesAreDistinct(plans);
-        PlanInvariants.assertCustomerCountWithinCapacity(plans);
+        // (a, c): c takes big1 and a the first free unit that carries it, small1. (a, d): small1 is too small for d.
+        // (b, d): d takes big2 and b the last free unit, small2.
+        assertThat(units(plans)).containsExactly("a=small1#0", "b=small2#0", "c=big1#0", "d=big2#0");
     }
 
     @ParameterizedTest

@@ -113,7 +113,7 @@ public abstract class SecondDispatchTrackableAssignment<P
         }
         List<T> secondDispatchTrackables = plans.stream()
                 .filter(p -> p.isSecondDispatch())
-                .map(P::getTrackable)
+                .map(Planable::getTrackable)
                 .toList();
         // first runs are left out by position, never through Planable#equals
         List<P> secondPlans = plans.stream()
