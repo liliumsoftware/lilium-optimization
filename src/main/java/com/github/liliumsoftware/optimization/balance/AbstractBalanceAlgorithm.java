@@ -111,7 +111,7 @@ public abstract class AbstractBalanceAlgorithm<P
      */
     public List<P> apply(List<P> plans) {
         return ZoneGroups.apply(costCalculation, trackableAssignment, Math.max(1, plans.size()), plans,
-                this::doOperation);
+                this::doOperation, this::cancel);
     }
 
     /**

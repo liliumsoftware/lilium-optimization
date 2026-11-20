@@ -85,10 +85,14 @@ class ZoneSplitAlgorithmTest {
                 OptimizationType.LOCATION_ZONE, Map.of("Z1", List.of("Z1", "Z2"), "Z2", List.of("Z2")));
         ZoneSplitAlgorithm<TestPlan, TestNode> zoneSplit = new ZoneSplitAlgorithm<>(calc, 10);
 
-        assertThat(zoneSplit.groups(List.of(z1, z2))).hasSize(1);
-        assertThat(zoneSplit.groups(List.of(z2, z1))).hasSize(1);
-        assertThat(zoneSplit.split(List.of(z1.getCustomers().getFirst(), z2.getCustomers().getFirst()))).hasSize(1);
-        assertThat(zoneSplit.split(List.of(z2.getCustomers().getFirst(), z1.getCustomers().getFirst()))).hasSize(1);
+        TestNode a = z1.getCustomers().getFirst();
+        TestNode b = z2.getCustomers().getFirst();
+
+        // one group holding both, in input order
+        assertThat(zoneSplit.groups(List.of(z1, z2))).containsExactly(List.of(z1, z2));
+        assertThat(zoneSplit.groups(List.of(z2, z1))).containsExactly(List.of(z2, z1));
+        assertThat(zoneSplit.split(List.of(a, b))).containsExactly(List.of(a, b));
+        assertThat(zoneSplit.split(List.of(b, a))).containsExactly(List.of(b, a));
     }
 
     @Test
@@ -110,10 +114,11 @@ class ZoneSplitAlgorithmTest {
     void maxSplitCountCapsTheNumberOfGroups() {
         MatrixCostCalculation calc = new MatrixCostCalculation(
                 OptimizationType.LOCATION_ZONE, Map.of("Z1", List.of("Z2"), "Z2", List.of("Z1")));
-        List<List<TestPlan>> groups = new ZoneSplitAlgorithm<>(calc, 1).groups(List.of(z1, z2, z3));
+        List<List<TestPlan>> groups = new ZoneSplitAlgorithm<>(calc, 1).groups(List.of(z3, z1, z2));
 
-        assertThat(groups).hasSize(1);
-        assertThat(groups.getFirst()).containsExactlyInAnyOrder(z1, z2, z3);
+        // Uncapped this is [z3] and [z1, z2]; the cap folds the smaller group into the larger one, and the plans of
+        // the one group left come back in input order (not in the order the fold appended them: z1, z2, z3).
+        assertThat(groups).containsExactly(List.of(z3, z1, z2));
     }
 
     @Test

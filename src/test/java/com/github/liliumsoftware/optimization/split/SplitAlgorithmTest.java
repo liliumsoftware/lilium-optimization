@@ -152,8 +152,10 @@ class SplitAlgorithmTest {
 
         List<TestNode> result = split.split(nodes);
 
-        assertThat(result).allSatisfy(node -> assertThat(node.getDemand()).isLessThanOrEqualTo(2));
-        assertThat(demands(result).stream().mapToInt(Integer::intValue).sum()).isEqualTo(9);
+        // One pass over a growing list, capacity 2: A (5) becomes A (2) and A' (3) is appended; B (4) becomes B (2)
+        // and B' (2) is appended; A' (3) becomes A' (2) and A'' (1) is appended; B' (2) and A'' (1) fit.
+        assertThat(result).extracting(TestNode::getCode).containsExactly("A", "B", "A'", "B'", "A''");
+        assertThat(demands(result)).containsExactly(2, 2, 2, 2, 1);
     }
 
     @Test
@@ -266,9 +268,14 @@ class SplitAlgorithmTest {
 
         List<TestNode> result = split.split(nodes);
 
+        // A (20) fits nothing: 6 are carved off for the only vehicle, A' (14) is appended. The vehicle is consumed, so
+        // B (20) and A' (14) stay whole although neither fits: 6 + 20 + 14 = 40, nothing lost.
+        assertThat(result).extracting(TestNode::getCode).containsExactly("A", "B", "A'");
+        assertThat(demands(result)).containsExactly(6, 20, 14);
         assertThat(split.getSingleNodePlans()).as("one resource means one dedicated plan").hasSize(1);
-        assertThat(demands(result).stream().mapToInt(Integer::intValue).sum())
-                .as("demand is conserved even when resources run out").isEqualTo(40);
+        TestPlan dedicated = split.getSingleNodePlans().getFirst();
+        assertThat(dedicated.getNodes()).containsExactly(origin, result.getFirst());
+        assertThat(dedicated.getTrackable().getCode()).isEqualTo("only");
     }
 
     @Test
@@ -327,7 +334,10 @@ class SplitAlgorithmTest {
 
         List<List<TestNode>> groups = new ZoneSplitAlgorithm<>(calculation, 2).split(new ArrayList<>(nodes));
 
-        assertThat(groups).hasSize(2);
+        // Three one-node groups capped at two: one surplus group is folded into a kept one, so the sizes are 2 and 1
+        // (which kept group receives it is a tie the contract leaves open). A cap that emptied a group, or moved every
+        // node into one, would still "not lose a node".
+        assertThat(groups).extracting(List::size).containsExactlyInAnyOrder(2, 1);
         assertThat(groups.stream().flatMap(List::stream))
                 .as("capping the group count must not lose a node")
                 .containsExactlyInAnyOrderElementsOf(nodes);

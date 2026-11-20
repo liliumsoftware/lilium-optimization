@@ -144,7 +144,8 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
      * @throws ArithmeticException if a summed cost does not fit a {@code long}
      */
     public List<P> apply(List<P> plans, int maxSplitCount) {
-        return ZoneGroups.apply(costCalculation, trackableAssignment, maxSplitCount, plans, this::apply);
+        return ZoneGroups.apply(costCalculation, trackableAssignment, maxSplitCount, plans, this::apply,
+                this::cancel);
     }
 
     /**

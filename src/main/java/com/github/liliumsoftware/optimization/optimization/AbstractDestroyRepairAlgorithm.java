@@ -153,7 +153,8 @@ public abstract class AbstractDestroyRepairAlgorithm<P
      * @throws IllegalStateException if the cost matrix is uninitialized or lacks a node of the plans
      */
     public List<P> apply(List<P> plans, int maxSplitCount) {
-        return ZoneGroups.apply(costCalculation, trackableAssignment, maxSplitCount, plans, this::apply);
+        return ZoneGroups.apply(costCalculation, trackableAssignment, maxSplitCount, plans, this::apply,
+                this::cancel);
     }
 
     /**

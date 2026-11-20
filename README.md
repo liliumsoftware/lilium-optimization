@@ -172,6 +172,8 @@ Contracts every caller must respect:
 
 Cost models can opt into edge-sum evaluation through <code>isEdgeAdditive()</code>. The default is false.
 
+Zone-grouped searches finish their workers before propagating a failure. The callback overload of <code>ZoneGroups.apply</code> signals cancellation to the optimizer.
+
 ## Package structure
 
 ```

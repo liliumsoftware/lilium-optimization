@@ -130,11 +130,27 @@ class ZoneGroupsTest {
         List<TestPlan> plans = new ArrayList<>(List.of(p1, p2));
         assertThat(assignment.assign(plans)).isTrue();
 
-        ZoneGroups.apply(calculation(), assignment, 2, plans, (others, group) -> {
-            assertThat(others).containsExactly(group.getFirst() == p1 ? p2 : p1);
+        // What each group saw is recorded and asserted out here: assertions inside the optimizer alone would pass if
+        // it were never called.
+        List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        AtomicInteger readOnly = new AtomicInteger();
+
+        List<TestPlan> result = ZoneGroups.apply(calculation(), assignment, 2, plans, (others, group) -> {
+            seen.add(group.stream().map(TestPlan::getCode).toList() + " sees "
+                    + others.stream().map(TestPlan::getCode).toList());
+            // the very plan objects of the other group, not copies
+            assertThat(others).hasSize(1);
+            assertThat(others.getFirst()).isSameAs(group.getFirst() == p1 ? p2 : p1);
             assertThatThrownBy(() -> others.add(p1)).isInstanceOf(UnsupportedOperationException.class);
+            assertThatThrownBy(() -> others.remove(0)).isInstanceOf(UnsupportedOperationException.class);
+            readOnly.incrementAndGet();
             return group;
         });
+
+        // Every unit is held, so there is no ordered phase: each group runs exactly once.
+        assertThat(seen).containsExactlyInAnyOrder("[p1] sees [p2]", "[p2] sees [p1]");
+        assertThat(readOnly).as("groups that found their otherPlans read-only").hasValue(2);
+        assertThat(result).containsExactly(p1, p2);
     }
 
     @Test
@@ -172,10 +188,13 @@ class ZoneGroupsTest {
 
         assertThat(ZoneGroups.apply(calculation(), assignment, 4, plans, (others, group) -> group))
                 .extracting(TestPlan::getCode).containsExactly("c", "d", "a", "b");
+        AtomicInteger singleGroupRuns = new AtomicInteger();
         assertThat(ZoneGroups.apply(calculation(), assignment, 1, plans, (others, group) -> {
             assertThat(others).isEmpty();
+            singleGroupRuns.incrementAndGet();
             return group;
         })).extracting(TestPlan::getCode).containsExactly("c", "a", "d", "b");
+        assertThat(singleGroupRuns).as("a single group is optimized exactly once").hasValue(1);
         assertThat(ZoneGroups.apply(calculation(), assignment, 3, new ArrayList<>(), (others, group) -> group))
                 .isEmpty();
     }
