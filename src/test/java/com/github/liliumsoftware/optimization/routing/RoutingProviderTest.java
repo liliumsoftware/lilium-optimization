@@ -149,6 +149,9 @@ class RoutingProviderTest {
         provider.getCostMatrix(List.of(new Point(4.4, 52.2), new Point(4.9, 52.4)));
 
         assertThat(requestedUri.get().getPath()).isEqualTo("/table/v1/driving/4.4,52.2;4.9,52.4");
+        // No query string: OSRM's defaults (all sources, all destinations, annotations=duration) are what the
+        // n x n duration matrix needs; any parameter would change the shape or the unit of the answer.
+        assertThat(requestedUri.get().getRawQuery()).isNull();
     }
 
     @Test
@@ -160,6 +163,7 @@ class RoutingProviderTest {
         int[][] matrix = provider.getCostMatrix(List.of());
 
         assertThat(requestedUri.get().getPath()).isEqualTo("/table/v1/driving");
+        assertThat(requestedUri.get().getRawQuery()).isNull();
         assertThat(matrix).isEmpty();
     }
 
@@ -194,6 +198,8 @@ class RoutingProviderTest {
         provider.getDuration(List.of(new Point(4.4, 52.2), new Point(4.9, 52.4)));
 
         assertThat(requestedUri.get().getPath()).isEqualTo("/route/v1/driving/4.4,52.2;4.9,52.4");
+        // Only getRoute asks for a geometry; the duration comes from the plain route request.
+        assertThat(requestedUri.get().getRawQuery()).isNull();
     }
 
     @Test
@@ -225,6 +231,7 @@ class RoutingProviderTest {
         provider.getDistance(List.of(new Point(4.4, 52.2), new Point(4.9, 52.4)));
 
         assertThat(requestedUri.get().getPath()).isEqualTo("/route/v1/driving/4.4,52.2;4.9,52.4");
+        assertThat(requestedUri.get().getRawQuery()).isNull();
     }
 
     @Test

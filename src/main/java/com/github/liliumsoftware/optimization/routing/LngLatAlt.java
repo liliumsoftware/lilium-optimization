@@ -250,8 +250,8 @@ public class LngLatAlt implements Serializable {
 
     @Override
     public String toString() {
-        StringBuilder s = new StringBuilder("LngLatAlt{" + "longitude=" + longitude + ", latitude=" + latitude
-                + ", altitude=" + altitude);
+        StringBuilder s = new StringBuilder(96).append("LngLatAlt{longitude=").append(longitude).append(", latitude=")
+                .append(latitude).append(", altitude=").append(altitude);
 
         if (hasAdditionalElements()) {
             s.append(", additionalElements=[");
