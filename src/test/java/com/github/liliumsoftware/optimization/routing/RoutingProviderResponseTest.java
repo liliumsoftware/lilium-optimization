@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -268,6 +269,28 @@ class RoutingProviderResponseTest {
     }
 
     @Test
+    void cellsAndRowsBeyondTheCoordinateCountAreCountedButNeverRead() {
+        // A surplus cell has no column to go to: a number there must not be written past the row, and a null there
+        // is not an unroutable pair (there is no coordinate 2 to name). Either way the row is one cell too long.
+        assertThatThrownBy(() -> table("{\"durations\":[[0,1,7],[1,0]]}"))
+                .isInstanceOf(RoutingException.class)
+                .hasMessage("Routing service durations table row 0 has 3 cells for 2 coordinates");
+        assertThatThrownBy(() -> table("{\"durations\":[[0,1],[1,0,null]]}"))
+                .isInstanceOf(RoutingException.class)
+                .hasMessage("Routing service durations table row 1 has 3 cells for 2 coordinates");
+        assertThatThrownBy(() -> table("{\"durations\":[[0,1],[1,0,{\"deep\":[null,\"x\"]},-5]]}"))
+                .isInstanceOf(RoutingException.class)
+                .hasMessage("Routing service durations table row 1 has 4 cells for 2 coordinates");
+        // Likewise a surplus row, whatever it holds: only the row count is reported.
+        assertThatThrownBy(() -> table("{\"durations\":[[0,1],[1,0],null]}"))
+                .isInstanceOf(RoutingException.class)
+                .hasMessage("Routing service durations table has 3 rows for 2 coordinates");
+        assertThatThrownBy(() -> table("{\"durations\":[[0,1],[1,0],[null,\"x\",-5]]}"))
+                .isInstanceOf(RoutingException.class)
+                .hasMessage("Routing service durations table has 3 rows for 2 coordinates");
+    }
+
+    @Test
     void theFirstFaultyRowInOrderIsReported() {
         assertThatThrownBy(() -> table("{\"durations\":[[0,null],5]}"))
                 .isInstanceOf(RoutingException.class)
@@ -300,6 +323,43 @@ class RoutingProviderResponseTest {
                 .as("trailing tokens, rejected as by the mapper's default FAIL_ON_TRAILING_TOKENS")
                 .isInstanceOf(RoutingException.class)
                 .hasMessage("Cost matrix request failed");
+    }
+
+    @Test
+    void aMapperThatAllowsTrailingTokensReadsTheAnswerAndIgnoresWhatFollowsIt() {
+        // The streaming table parser honours the mapper's FAIL_ON_TRAILING_TOKENS exactly as readTree does for the
+        // route calls: with the feature off, whatever follows the root value is not read at all (not even checked
+        // for being JSON), and a second "durations" out there does not replace the table.
+        JsonMapper lenient = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+        try (RoutingProvider provider = new RoutingProvider(baseUrl(), lenient)) {
+            responseBody.set("{\"durations\":[[0,1],[2,0]]} {\"durations\":[[9,9],[9,9]]} ]");
+            int[][] matrix = provider.getCostMatrix(TWO_POINTS);
+            assertThat(matrix[0]).containsExactly(0, 1000);
+            assertThat(matrix[1]).containsExactly(2000, 0);
+
+            responseBody.set("{\"routes\":[{\"duration\":1.5,\"distance\":7}]} {\"routes\":[]}");
+            assertThat(provider.getDuration(TWO_POINTS)).isEqualTo(1500);
+            assertThat(provider.getDistance(TWO_POINTS)).isEqualTo(7);
+
+            // A fault inside the root value is still a fault.
+            responseBody.set("{\"durations\":[[0,1],[2,0]],} 5");
+            assertThatThrownBy(() -> provider.getCostMatrix(TWO_POINTS))
+                    .isInstanceOf(RoutingException.class)
+                    .hasMessage("Cost matrix request failed")
+                    .hasCauseInstanceOf(JacksonException.class);
+        }
+        // The default mapper (feature on) rejects the same bodies, for the table and the route calls alike.
+        assertThatThrownBy(() -> table("{\"durations\":[[0,1],[2,0]]} {\"durations\":[[9,9],[9,9]]} ]"))
+                .isInstanceOf(RoutingException.class)
+                .hasMessage("Cost matrix request failed")
+                .cause().isInstanceOf(JacksonException.class).hasMessageContaining("Trailing token");
+        try (RoutingProvider provider = new RoutingProvider(baseUrl(), mapper)) {
+            responseBody.set("{\"routes\":[{\"duration\":1.5,\"distance\":7}]} {\"routes\":[]}");
+            assertThatThrownBy(() -> provider.getDuration(TWO_POINTS))
+                    .isInstanceOf(RoutingException.class)
+                    .hasMessage("Duration request failed")
+                    .cause().isInstanceOf(JacksonException.class).hasMessageContaining("Trailing token");
+        }
     }
 
     @Test

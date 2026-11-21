@@ -18,9 +18,18 @@ package com.github.liliumsoftware.optimization.routing;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.deser.DeserializationProblemHandler;
 import tools.jackson.databind.json.JsonMapper;
+
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +37,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Pins {@link LngLatAltDeserializer} on its own, read as a top-level value: malformed coordinates of either form fail
  * with a Jackson {@link DatabindException} (never an unchecked {@link IllegalArgumentException} or a silent 0), and the
- * valid array and legacy-object forms read back to the expected value. Also documents the edge semantics of
+ * valid array and legacy-object forms read back to the expected value; each kind of malformed input is reported for
+ * what it is, and through the {@code DeserializationContext}, so a consumer's {@link DeserializationProblemHandler} can
+ * repair it. Also documents the edge semantics of
  * {@link LngLatAlt#equals}: {@code 0.0} and {@code -0.0} differ, a {@code NaN} altitude equals a {@code NaN} altitude.
  */
 class LngLatAltDeserializerTest {
@@ -58,6 +69,87 @@ class LngLatAltDeserializerTest {
         assertThatThrownBy(() -> mapper.readValue(json, LngLatAlt.class))
                 .as(json)
                 .isInstanceOf(DatabindException.class);
+    }
+
+    /**
+     * Malformed input paired with the text that tells its kind of failure apart from the others.
+     */
+    static Stream<Arguments> malformedCoordinatesAndTheirReports() {
+        String coordinate = "`" + LngLatAlt.class.getName() + "`";
+        return Stream.of(
+                // a scalar where the coordinate itself belongs: reported against the coordinate type
+                Arguments.of("5", coordinate + " from Integer value"),
+                Arguments.of("\"1,2\"", coordinate + " from String value"),
+                Arguments.of("true", coordinate + " from Boolean value"),
+                // too few elements, with the count
+                Arguments.of("[]", "needs at least a longitude and a latitude, got 0 element(s)"),
+                Arguments.of("[1]", "needs at least a longitude and a latitude, got 1 element(s)"),
+                // a legacy object without one of the two keys (used to read as 0)
+                Arguments.of("{}", "A coordinate object needs both a longitude and a latitude"),
+                Arguments.of("{\"longitude\":51}", "A coordinate object needs both a longitude and a latitude"),
+                Arguments.of("{\"latitude\":35,\"altitude\":3}",
+                        "A coordinate object needs both a longitude and a latitude"),
+                // a legacy object whose values LngLatAlt itself rejects
+                Arguments.of("{\"longitude\":1,\"latitude\":2,\"additionalElements\":[4]}",
+                        "Invalid GeoJSON coordinate: Additional Elements are only valid if Altitude is also provided"),
+                Arguments.of("{\"longitude\":1,\"latitude\":2,\"altitude\":3,\"additionalElements\":[\"Infinity\"]}",
+                        "Invalid GeoJSON coordinate: No additional elements may be infinite"),
+                Arguments.of("{\"longitude\":1,\"latitude\":2,\"additionalElements\":5}",
+                        "additionalElements must be an array, got VALUE_NUMBER_INT"),
+                // a value that is not a number, in either form: reported against the element, with the offending text
+                Arguments.of("[1,\"abc\"]", "from String \"abc\": not a number"),
+                Arguments.of("{\"longitude\":\"east\",\"latitude\":2}", "from String \"east\": not a number"),
+                Arguments.of("[1,true]", "`java.lang.Double` from Boolean value"),
+                Arguments.of("{\"longitude\":1,\"latitude\":false}", "`java.lang.Double` from Boolean value"),
+                Arguments.of("[1,null]", "`java.lang.Double` from Null value"),
+                Arguments.of("{\"longitude\":null,\"latitude\":2}", "`java.lang.Double` from Null value"),
+                Arguments.of("[1,[2]]", "`java.lang.Double` from Array value"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("malformedCoordinatesAndTheirReports")
+    void eachKindOfMalformedCoordinateIsReportedForWhatItIs(String json, String report) {
+        assertThatThrownBy(() -> mapper.readValue(json, LngLatAlt.class))
+                .as(json)
+                .isInstanceOf(DatabindException.class)
+                .hasMessageContaining(report);
+    }
+
+    @Test
+    void aProblemHandlerCanRepairWhatTheDeserializerReports() {
+        // Malformed input goes through the DeserializationContext rather than being thrown by the deserializer, so the
+        // mapper's problem handlers are consulted first and the value they supply is used: here a scalar in place of
+        // a coordinate becomes a fallback coordinate, the compass word "east" 90 and a boolean true 1.
+        LngLatAlt fallback = new LngLatAlt(-1, -2);
+        JsonMapper lenient = JsonMapper.builder().addHandler(new DeserializationProblemHandler() {
+            @Override
+            public Object handleUnexpectedToken(DeserializationContext context, JavaType targetType, JsonToken token,
+                    JsonParser parser, String failureMessage) {
+                if (targetType.hasRawClass(LngLatAlt.class) && token == JsonToken.VALUE_NUMBER_INT) {
+                    return fallback;
+                }
+                return targetType.hasRawClass(Double.class) && token == JsonToken.VALUE_TRUE ? 1.0 : NOT_HANDLED;
+            }
+
+            @Override
+            public Object handleWeirdStringValue(DeserializationContext context, Class<?> targetType, String value,
+                    String failureMessage) {
+                return targetType == Double.class && "east".equals(value) ? 90.0 : NOT_HANDLED;
+            }
+        }).build();
+
+        assertThat(lenient.readValue("5", LngLatAlt.class)).isSameAs(fallback);
+        assertThat(lenient.readValue("[\"east\",2]", LngLatAlt.class)).isEqualTo(new LngLatAlt(90, 2));
+        assertThat(lenient.readValue("{\"longitude\":\"east\",\"latitude\":true}", LngLatAlt.class))
+                .isEqualTo(new LngLatAlt(90, 1));
+        assertThat(lenient.readValue("[3,true,true]", LngLatAlt.class)).isEqualTo(new LngLatAlt(3, 1, 1));
+        // What the handler declines fails as it does without one.
+        assertThatThrownBy(() -> lenient.readValue("\"5\"", LngLatAlt.class))
+                .isInstanceOf(DatabindException.class).hasMessageContaining("from String value");
+        assertThatThrownBy(() -> lenient.readValue("[\"west\",2]", LngLatAlt.class))
+                .isInstanceOf(DatabindException.class).hasMessageContaining("from String \"west\": not a number");
+        assertThatThrownBy(() -> lenient.readValue("[false,2]", LngLatAlt.class))
+                .isInstanceOf(DatabindException.class).hasMessageContaining("from Boolean value");
     }
 
     @Test
