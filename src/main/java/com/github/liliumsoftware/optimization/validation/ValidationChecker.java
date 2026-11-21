@@ -33,9 +33,11 @@ import java.util.function.Consumer;
  *
  * <p>Stateful by design: each {@link #validate(List)} replaces the partition returned by the getters. The method
  * is synchronized, the partition is built completely before it is published, and both lists are published together
- * through a single volatile reference, so a reader on another thread sees the valid and invalid nodes of the same
- * run, never the valid nodes of one run with the invalid nodes of another. The published lists are unmodifiable.
- * Callers that need several partitions at once should still use one instance per run.
+ * through a single volatile reference. {@link #getPartition()} reads that reference once, so it returns the valid and
+ * the invalid nodes of the same run even while another thread validates; {@link #getValidNodes()} and
+ * {@link #getInvalidNodes()} are two separate reads, so a {@code validate} on another thread between the two calls
+ * makes them belong to different runs. The published lists are unmodifiable. Callers that need several partitions at
+ * once should still use one instance per run.
  *
  * @param <N> the input node type
  * @param <I> the invalid-node type produced for rejected nodes
@@ -65,7 +67,7 @@ public abstract class ValidationChecker<N extends Nodeable<N>, I extends Invalid
                 invalid.add(toInvalidNode(node, results));
             }
         }
-        partition = new Partition<>(Collections.unmodifiableList(valid), Collections.unmodifiableList(invalid));
+        partition = new Partition<>(valid, invalid);
     }
 
     /**
@@ -82,6 +84,8 @@ public abstract class ValidationChecker<N extends Nodeable<N>, I extends Invalid
      *
      * @return an unmodifiable list, or {@code null} before the first {@link #validate(List)}
      */
+    // null before the first run is documented public behaviour, distinct from "no valid node"
+    @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")
     public List<N> getValidNodes() {
         Partition<N, I> current = partition;
         return current == null ? null : current.valid();
@@ -92,9 +96,22 @@ public abstract class ValidationChecker<N extends Nodeable<N>, I extends Invalid
      *
      * @return an unmodifiable list, or {@code null} before the first {@link #validate(List)}
      */
+    // null before the first run is documented public behaviour, distinct from "no invalid node"
+    @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")
     public List<I> getInvalidNodes() {
         Partition<N, I> current = partition;
         return current == null ? null : current.invalid();
+    }
+
+    /**
+     * Both lists of the last {@link #validate(List)}, read together: the valid and the invalid nodes of one and the
+     * same run, whatever other threads validate meanwhile.
+     *
+     * @return the last partition, or {@code null} before the first {@link #validate(List)}
+     * @since 3.2.0
+     */
+    public Partition<N, I> getPartition() {
+        return partition;
     }
 
     /**
@@ -127,9 +144,26 @@ public abstract class ValidationChecker<N extends Nodeable<N>, I extends Invalid
     protected abstract String getMessage(String key, Object... params);
 
     /**
-     * One complete, immutable validation result.
+     * The outcome of one {@link #validate(List)} run.
+     *
+     * @param valid   the accepted nodes, in input order; unmodifiable
+     * @param invalid the invalid-node conversions of the rejected nodes, in input order; unmodifiable
+     * @param <N>     the input node type
+     * @param <I>     the invalid-node type
+     * @since 3.2.0
      */
-    private record Partition<N, I>(List<N> valid, List<I> invalid) {
+    public record Partition<N, I>(List<N> valid, List<I> invalid) {
+
+        /**
+         * Takes a snapshot of both lists, preserving their order.
+         *
+         * @param valid   the accepted nodes
+         * @param invalid the rejected-node conversions
+         */
+        public Partition {
+            valid = Collections.unmodifiableList(new ArrayList<>(valid));
+            invalid = Collections.unmodifiableList(new ArrayList<>(invalid));
+        }
     }
 
 }
