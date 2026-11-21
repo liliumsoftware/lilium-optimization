@@ -174,6 +174,8 @@ Cost models can opt into edge-sum evaluation through <code>isEdgeAdditive()</cod
 
 Zone-grouped searches finish their workers before propagating a failure. The callback overload of <code>ZoneGroups.apply</code> signals cancellation to the optimizer.
 
+Use <code>ValidationChecker.getPartition()</code> to read the accepted and rejected nodes from the same validation run.
+
 ## Package structure
 
 ```
