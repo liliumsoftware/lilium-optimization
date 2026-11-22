@@ -21,8 +21,10 @@
  * pair from the seed routes' real starts and ends, and merges routes greedily in descending saving order whenever the
  * {@link com.github.liliumsoftware.optimization.assignment.TrackableAssignment} can still serve the result; each merged
  * route is improved by the supplied {@link com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm}.
+ * This is the parallel savings algorithm in its directed form (a saving joins the route ending at one customer to the
+ * route beginning at another; routes are never reversed), a deterministic heuristic without an optimality guarantee.
  * By default savings of any sign are merged (the λ/β parameters only reorder the merges; {@code isMergeable} can skip
- * savings). A grid of
+ * savings), and a saving refused while every resource was taken is tried again after later merges. A grid of
  * {@link com.github.liliumsoftware.optimization.clarkewright.LambdaBeta} parameters is evaluated in parallel (per zone
  * under {@code LOCATION_ZONE}), each outcome a {@link com.github.liliumsoftware.optimization.clarkewright.PlanList},
  * and the set serving the most customers, then the cheapest, is kept.

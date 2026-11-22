@@ -176,6 +176,8 @@ Zone-grouped searches finish their workers before propagating a failure. The cal
 
 Use <code>ValidationChecker.getPartition()</code> to read the accepted and rejected nodes from the same validation run.
 
+Clarke-Wright retries savings refused by the fleet after another merge succeeds. Override <code>isRejectedSavingRetried()</code> for a single pass. Override <code>needsLocalSearch</code> when an unchanged resource still needs another search.
+
 ## Package structure
 
 ```
