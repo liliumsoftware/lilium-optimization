@@ -34,20 +34,21 @@ import java.util.List;
  * {@link AbstractExchangeRelocateAlgorithm}; {@code cross} is always {@code false}, as the target side is a single
  * position.
  *
- * <p>Under {@link ExchangeRelocateType#SIMPLE} and {@link ExchangeRelocateType#TWO_OPT} a segment of up to
- * {@code chain} customers starting at position {@code i} of the donor is placed in front of stop {@code j} of the
- * target, for every customer {@code j} of the target and additionally for the slot right behind its last customer (in
- * front of the destination, or the end of an open plan). The move is tried only when the target stop, or for that
- * append slot the last customer, is among the {@code neighbors} nearest nodes of the segment's first stop (see the
- * class description of {@link AbstractExchangeRelocateAlgorithm}). {@code SIMPLE} splices the segment in as it is;
- * {@code TWO_OPT} also runs both plans through the local search before the move is judged.
+ * <p>Under {@link ExchangeRelocateType#SIMPLE} and {@link ExchangeRelocateType#TWO_OPT} a segment of up to {@code
+ * chain} customers starting at position {@code i} of the donor is placed in front of stop {@code j} of the target, for
+ * every customer {@code j} of the target and additionally for the slot right behind its last customer (in front of the
+ * destination, or the end of an open plan). The move is tried only when the target stop, or for that append slot the
+ * last customer, is among the {@code neighbors} nearest nodes of the segment's first stop (see the class description of
+ * {@link AbstractExchangeRelocateAlgorithm}), and only when the zone of every stop of the segment is a neighbour of the
+ * target plan's zone, the rule insertion applies to each customer it places. {@code SIMPLE} splices the segment in as
+ * it is; {@code TWO_OPT} also runs both plans through the local search before the move is judged.
  *
  * <p>A target plan without customers (for example {@code [origin]}, {@code [origin, destination]} or a plan without
- * stops) has exactly one slot, behind its origin and in front of its destination (position 0 when it has neither),
- * the slot the insertion algorithm would use as well. It has no customer to rank, and its depot usually shares its
- * code with the donor's origin, which the neighbour ranking leaves out, so such a target is always eligible: the
- * neighbour limit is not applied, and whether opening it pays off is left to the cost comparison and the resource
- * assignment. The extra work is one candidate per donor segment and empty plan.
+ * stops) has exactly one slot, behind its origin and in front of its destination (position 0 when it has neither), the
+ * slot the insertion algorithm would use as well. It has no customer to rank, and its depot usually shares its code
+ * with the donor's origin, which the neighbour ranking leaves out, so such a target is always eligible: the neighbour
+ * limit is not applied (the zone rule for the moved stops still is), and whether opening it pays off is left to the
+ * cost comparison and the resource assignment. The extra work is one candidate per donor segment and empty plan.
  *
  * <p>Under {@link ExchangeRelocateType#INSERTION} the insertion algorithm, restricted to the target plan, chooses the
  * positions, so only the donor's segment start varies and no neighbour test applies; the move is rejected unless every

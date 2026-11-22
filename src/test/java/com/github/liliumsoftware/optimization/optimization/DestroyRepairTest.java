@@ -47,8 +47,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * it is feasible and cheaper.
  *
  * <p>Two things make it risky and therefore worth pinning: it removes customers from the plan set temporarily
- * (so a failed repair must never leave one dropped), and its outer loop runs to a fixed point with no iteration
- * cap (so it must be shown to terminate rather than oscillate).
+ * (so a failed repair must never leave one dropped), and its outer loop runs to a fixed point (so it must be shown to
+ * terminate rather than oscillate). With the default strict {@code compare} every accepted move lowers the total
+ * cost, which is what ends the search; the cap of 100&nbsp;000 passes only matters for a {@code compare} that accepts
+ * ties (see {@code DestroyRepairSearchTest}).
  */
 class DestroyRepairTest {
 
@@ -169,11 +171,16 @@ class DestroyRepairTest {
         MatrixCostCalculation calculation = calculation();
         List<TestPlan> plans = crossedPlans();
 
-        // No iteration cap exists in the implementation: convergence relies on cost strictly decreasing. A
+        // Convergence relies on the cost strictly decreasing (the pass cap is far away: 100 000 passes). A
         // generous wall-clock ceiling catches a genuine infinite loop without depending on machine speed.
         List<TestPlan> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
                 () -> destroyRepair(calculation, 3, 0).apply(plans));
 
+        // Chains of up to three stops change nothing about the goal: any route reaching F2 costs at least 1010, and
+        // the single open route O-N1-N2-F1-F2 costs exactly that.
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().getNodes()).containsExactly(origin, near1, near2, far1, far2);
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1010);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
     }
 
@@ -192,16 +199,20 @@ class DestroyRepairTest {
         List<TestPlan> plans = new ArrayList<>(List.of(first, second));
         assignment.assign(plans);
         TestPlan firstBefore = first.copy();
-        long before = PlanInvariants.referenceTotalCost(plans);
+        TestPlan secondBefore = second.copy();
 
         List<TestPlan> result = new TestDestroyRepair(calculation, assignment, new RecostingLocalSearch(calculation),
                 new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), 2, 1000).apply(plans);
 
-        assertThat(PlanInvariants.referenceTotalCost(result)).isLessThan(before);
-        PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(a, b, c));
+        // [O, A, B] (20) + [O, C] (21) = 41. Destroying A alone gives [O, B] (20) + [O, A, C] (21), still 41; the
+        // chain [A, B] empties p1 and gives [O, A, B, C] = 21, which nothing can improve on.
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().getNodes()).containsExactly(origin, a, b, c);
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(21);
         assertThat(first).as("the caller's p1").isEqualTo(firstBefore);
-        TestPlan secondBefore = second.copy();
+        assertThat(first.getNodes()).containsExactly(origin, a, b);
         assertThat(second).as("the caller's p2").isEqualTo(secondBefore);
+        assertThat(second.getNodes()).containsExactly(origin, c);
     }
 
     @Test
@@ -213,12 +224,12 @@ class DestroyRepairTest {
             MatrixCostCalculation calculation = calculation();
             List<TestPlan> plans = crossedPlans();
             plans.forEach(plan -> plan.setEquality(equality));
-            long before = PlanInvariants.referenceTotalCost(plans);
 
             List<TestPlan> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
                     () -> destroyRepair(calculation, 2, 0).apply(plans));
 
-            assertThat(PlanInvariants.referenceTotalCost(result)).as("%s", equality).isLessThan(before);
+            // the optimum of neverWorsensAndKeepsEveryCustomer, whatever the plans' equals says
+            assertThat(PlanInvariants.referenceTotalCost(result)).as("%s", equality).isEqualTo(1010);
             PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
             PlanInvariants.assertTrackablesAreDistinct(result);
         }
@@ -247,12 +258,16 @@ class DestroyRepairTest {
                     plans.add(plan);
                 }
                 assertThat(assignment.assign(plans)).isTrue();
+                long before = PlanInvariants.referenceTotalCost(plans);
 
                 List<TestPlan> result = new TestDestroyRepair(calculation, assignment,
                         new RecostingLocalSearch(calculation),
                         new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), 3, 0).apply(plans);
 
-                PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, problem.customers());
+                PlanInvariants.assertValidSolution(result, problem.origin(), null, problem.customers());
+                // Equal totals alone would also hold if neither run did anything.
+                assertThat(PlanInvariants.referenceTotalCost(result)).as("seed %d, %s improved", seed, equality)
+                        .isLessThan(before);
                 totals[i++] = PlanInvariants.referenceTotalCost(result);
             }
             assertThat(totals[1]).as("seed %d: code equality reaches the value-equality result", seed)
@@ -276,12 +291,17 @@ class DestroyRepairTest {
                     plans.add(plan);
                 }
                 TestAssignment assignment = problem.assignment();
-                assignment.assign(plans);
+                assertThat(assignment.assign(plans)).isTrue();
+                long before = PlanInvariants.referenceTotalCost(plans);
 
                 List<TestPlan> result = new TestDestroyRepair(calculation, assignment,
                         new RecostingLocalSearch(calculation),
                         new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), 2, 0).apply(plans);
 
+                // Identical routes alone would also hold if no run moved anything.
+                assertThat(PlanInvariants.referenceTotalCost(result)).as("seed %d, %s improved", seed, equality)
+                        .isLessThan(before);
+                PlanInvariants.assertValidSolution(result, problem.origin(), null, problem.customers());
                 routes.add(result.stream().map(plan -> plan.getCode() + plan.getNodes()).toList());
             }
             assertThat(routes).as("seed %d", seed).allSatisfy(route -> assertThat(route).isEqualTo(routes.getFirst()));
@@ -324,10 +344,13 @@ class DestroyRepairTest {
             PlanInvariants.assertCustomerCountWithinCapacity(result);
             results.add(result);
         }
+        // Three routes cost 102 + 106 + 102 = 310. Z1's four customers fit the four-seat vehicle as one route
+        // O-A1-A2-A3-A4 (100 + 6 = 106), and Z2's two stay O-B1-B2 (102): 208, the best the zones allow.
         assertThat(results.get(0)).as("unsplit run consolidates Z1").hasSize(2);
+        assertThat(PlanInvariants.referenceTotalCost(results.get(0))).as("unsplit run").isEqualTo(208);
+        assertThat(results.get(1)).as("the zone-split run consolidates Z1 as well").hasSize(2);
         assertThat(PlanInvariants.referenceTotalCost(results.get(1)))
-                .as("the zone-split run reaches the unsplit result")
-                .isEqualTo(PlanInvariants.referenceTotalCost(results.get(0)));
+                .as("the zone-split run reaches the unsplit result").isEqualTo(208);
     }
 
     @Test
@@ -345,12 +368,17 @@ class DestroyRepairTest {
         long before = PlanInvariants.referenceTotalCost(plans);
         TestDestroyRepair destroyRepair = destroyRepair(calculation, 1, 0);
 
-        assertThat(destroyRepair.highestRankNodes(plans)).extracting(Map.Entry::getKey).contains(far2, near1, far1);
+        assertThat(before).isEqualTo(2010);
+        // F2 leads p1 with N1 behind it, its 3rd-closest node (F1, N2, N1): rank 3. N1 has F2 in front, its farthest
+        // node (N2, D, F1, F2), and the destination behind, which does not count: rank 4. F1 stands alone between the
+        // start of p2 and the destination: rank 0.
+        assertThat(destroyRepair.highestRankNodes(plans)).containsExactly(Map.entry(near1, 4), Map.entry(far2, 3),
+                Map.entry(far1, 0));
 
         List<TestPlan> result = destroyRepair.apply(plans);
 
-        // 2010 before; one route F2-F1-N1-D (1010) is the best layout.
-        assertThat(PlanInvariants.referenceTotalCost(result)).isLessThan(before).isLessThanOrEqualTo(1010);
+        // One route through all three costs at least 1010 (F2 is that far from D), and F2-F1-N1-D is exactly 1010.
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1010);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, far1, far2));
         assertThat(result).allSatisfy(plan -> assertThat(plan.getNodes().getLast()).isEqualTo(destination));
     }
@@ -365,10 +393,14 @@ class DestroyRepairTest {
         first.setTrackable(new TestTrackable("T1", 5));
         second.setTrackable(new TestTrackable("T2", 5));
         List<TestPlan> plans = new ArrayList<>(List.of(first, second));
+        List<TestPlan> snapshot = PlanInvariants.deepCopy(plans);
 
         List<TestPlan> result = destroyRepair(calculation, 2, 0).apply(plans);
 
-        PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
+        // [N1, N2] (10) + [F1, F2] (10) = 20, and every chain has to cross the 980 gap to join the other plan: no
+        // probe improves, so the plans come back as they were (having probed every chain without running off the end).
+        assertThat(result).isEqualTo(snapshot);
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(20);
     }
 
     @Test
@@ -386,8 +418,11 @@ class DestroyRepairTest {
     void isDeterministic() {
         MatrixCostCalculation calculation = calculation();
 
-        assertThat(destroyRepair(calculation, 2, 0).apply(crossedPlans()))
-                .isEqualTo(destroyRepair(calculation, 2, 0).apply(crossedPlans()));
+        List<TestPlan> first = destroyRepair(calculation, 2, 0).apply(crossedPlans());
+
+        assertThat(first).isEqualTo(destroyRepair(calculation, 2, 0).apply(crossedPlans()));
+        // and the runs did something: two identical no-ops would be equal as well
+        assertThat(first).isNotEqualTo(crossedPlans());
     }
 
     @Test
@@ -413,18 +448,27 @@ class DestroyRepairTest {
         TestPlan plan = new TestPlan("p", List.of(origin, near1, far1, near2));
         plan.setTrackable(new TestTrackable("T1", 5));
 
-        List<Map.Entry<TestNode, Integer>> ranked = destroyRepair(calculation, 2, 0)
-                .highestRankNodes(new ArrayList<>(List.of(plan)));
+        // Closest-node orderings on the line O 0, N1 10, N2 20, F1 1000, F2 1010 (the node itself has rank 0, ties
+        // in matrix order):   N1: O, N2, F1, F2   N2: N1, O, F1, F2   F1: F2, N2, N1, O.
+        // In [O, N1, F1, N2] every customer has a neighbour across the gap:
+        //   N1: origin in front (not counted), F1 behind: rank 3, cost 990;
+        //   F1: N1 in front (rank 3, 990), N2 behind (rank 2, 980): rank 3, cost 990;
+        //   N2: F1 in front (rank 3, 980), nothing behind: rank 3, cost 980.
+        // Equal ranks: the higher cost first, and N1 before F1 (same cost) in route order.
+        assertThat(destroyRepair(calculation, 2, 0).highestRankNodes(new ArrayList<>(List.of(plan))))
+                .containsExactly(Map.entry(near1, 3), Map.entry(far1, 3), Map.entry(near2, 3));
 
-        assertThat(ranked).isNotEmpty();
-        assertThat(ranked).as("ranked worst-placed first")
-                .isSortedAccordingTo((left, right) -> Integer.compare(right.getValue(), left.getValue()));
-        assertThat(ranked.getFirst().getValue()).as("the stop wedged between two far-away neighbours ranks top")
-                .isGreaterThan(0);
-
-        List<Map.Entry<TestNode, Integer>> filtered = destroyRepair(calculation, 2, 3)
-                .highestRankNodes(new ArrayList<>(List.of(plan)));
-        assertThat(filtered).allSatisfy(entry -> assertThat(entry.getValue()).isGreaterThanOrEqualTo(3));
+        // In [O, N1, N2, F1] only N2 is wedged against the gap:
+        //   N1: N2 behind: rank 2, cost 10;   N2: N1 in front (rank 1), F1 behind (rank 3): rank 3, cost 980;
+        //   F1: N2 in front: rank 2, cost 980.
+        TestPlan grouped = new TestPlan("g", List.of(origin, near1, near2, far1));
+        assertThat(destroyRepair(calculation, 2, 0).highestRankNodes(new ArrayList<>(List.of(grouped))))
+                .as("worst placed first, then the higher cost").containsExactly(Map.entry(near2, 3),
+                        Map.entry(far1, 2), Map.entry(near1, 2));
+        assertThat(destroyRepair(calculation, 2, 3).highestRankNodes(new ArrayList<>(List.of(grouped))))
+                .as("threshold 3").containsExactly(Map.entry(near2, 3));
+        assertThat(destroyRepair(calculation, 2, 4).highestRankNodes(new ArrayList<>(List.of(grouped))))
+                .as("threshold 4").isEmpty();
     }
 
     @Test
@@ -453,7 +497,7 @@ class DestroyRepairTest {
     }
 
     @Test
-    void cancelPropagatesToTheNestedInsertionAlgorithm() {
+    void cancelPropagatesToTheNestedInsertionAlgorithmAndLocalSearch() {
         MatrixCostCalculation calculation = calculation();
         CancelSpyLocalSearch localSearch = new CancelSpyLocalSearch();
         TestInsertion insertion = new TestInsertion(calculation, new AlwaysFeasibleChecker(), false);
@@ -461,10 +505,12 @@ class DestroyRepairTest {
 
         destroyRepair.cancel();
 
-        // The insertion algorithm is the nested BaseAlgorithm this composite owns; cancelling must reach it,
-        // otherwise a cancelled run keeps working inside the repair step.
+        // The insertion algorithm and the local search are the nested algorithms this composite owns; cancelling
+        // must reach both, otherwise a cancelled run keeps working inside the repair step or the closing 2-opt.
         assertThatThrownBy(() -> insertion.insert(new ArrayList<>(List.of(new TestPlan("p", List.of(origin, near1)))),
                 List.of(near2))).isInstanceOf(CancelException.class);
+        assertThat(localSearch.isCancelled()).as("local search cancelled").isTrue();
+        assertThat(localSearch.isInterrupted()).as("cancel is not interrupt").isFalse();
     }
 
 }
