@@ -97,8 +97,9 @@ class ClarkeWrightAlgorithmTest {
 
         List<TestPlan> plans = cw.plan(closed.origin(), closed.customers());
 
-        // The unique optimum: O -> A -> B -> C -> D, i.e. 10 + 10 + 10 + 30 = 60. Any other permutation of the
-        // three customers costs strictly more (e.g. O-B-A-C-D = 20 + 10 + 20 + 30 = 80).
+        // O -> A -> B -> C -> D costs 10 + 10 + 10 + 30 = 60, the least a closed tour to C can cost. It is one of four
+        // orders at 60 (see Problems.collinearClosed), so the order is pinned by the walk, not by the cost: (B,C)
+        // merges first (40), and of the savings at 20 (A,B) comes first by origin code and puts A in front of B.
         assertThat(plans).hasSize(1);
         assertThat(plans.getFirst().getNodes()).containsExactly(
                 closed.origin(), closed.customer("A"), closed.customer("B"), closed.customer("C"),
@@ -451,12 +452,12 @@ class ClarkeWrightAlgorithmTest {
 
         List<TestPlan> plans = cw.plan(problem.origin(), problem.customers());
 
-        // Exactly one single-customer plan can be resourced; the rest are silently dropped rather than
-        // returned unassigned. Whatever survives must still be a well-formed, resourced plan.
-        assertThat(plans).hasSize(1);
-        PlanInvariants.assertEveryPlanHasTrackable(plans);
-        PlanInvariants.assertNoDuplicateCustomers(plans);
-        assertThat(PlanInvariants.customersOf(plans)).hasSize(1);
+        // Every merge puts two customers on a route and is refused by the capacity of one. The three single-customer
+        // routes reach the final assignment pass cheapest first (O-A 10, O-B 20, O-C 30): A gets the vehicle, B and C
+        // are dropped rather than returned unassigned.
+        assertThat(plans).extracting(TestPlan::getNodes)
+                .containsExactly(List.of(problem.origin(), problem.customer("A")));
+        assertThat(plans.getFirst().getTrackable()).isEqualTo(problem.trackables().getFirst());
     }
 
     @Test
@@ -467,6 +468,14 @@ class ClarkeWrightAlgorithmTest {
 
         List<TestPlan> plans = cw.plan(problem.origin(), problem.customers());
 
+        // Open routes, so s(i, j) = c(O, j) − c(i, j): (C,D) = 40 − 10 = 30 merges first; (B,C) and (B,D) at 20 would
+        // need a third seat or do not meet a route end; (A,B) = 20 − 10 = 10 merges on the second vehicle; joining the
+        // two routes is refused (four customers). O-A-B = 20 and O-C-D = 40: 60, the optimum (the other two ways to
+        // pair the customers cost 30 + 40 and 40 + 30).
+        assertThat(plans).extracting(TestPlan::getNodes).containsExactlyInAnyOrder(
+                List.of(problem.origin(), problem.customer("A"), problem.customer("B")),
+                List.of(problem.origin(), problem.customer("C"), problem.customer("D")));
+        assertThat(PlanInvariants.referenceTotalCost(plans)).isEqualTo(60);
         PlanInvariants.assertValidSolution(plans, problem.origin(), problem.destination(), problem.customers());
         PlanInvariants.assertEveryPlanHasTrackable(plans);
         PlanInvariants.assertCustomerCountWithinCapacity(plans);
@@ -524,8 +533,14 @@ class ClarkeWrightAlgorithmTest {
     @Test
     void lambdaSweepKeepsTheStrongestPlanSet() {
         MatrixCostCalculation calculation = closed.calculation();
-        // λ < 1 discourages long merges, λ > 1 encourages them; sweeping must never return a worse set than
-        // the best single λ, because getBestPlans picks the winner under plansComparator.
+        // λ weighs the direct edge c(i, j) that a merge adds: a larger λ lowers the saving of pairs that are far
+        // apart, so they are tried later; a smaller λ moves them earlier. Here s = c(i,O) + c(O,j) − λ·c(i,j):
+        //   λ = 0.1: (B,C) 49, (A,C) 38, (A,B) 29   ->  O-B-C, then (C,A) appends A: O-B-C-A-D = 20+10+20+10 = 60
+        //   λ = 1.0: (B,C) 40, (A,B) 20, (A,C) 20   ->  O-B-C, then (A,B) prepends A: O-A-B-C-D = 60
+        //   λ = 2.0: (B,C) 30, (A,B) 10, (A,C) 0    ->  O-A-B-C-D = 60
+        // All three cost 60, so this instance cannot tell a sweep from a single λ by cost; what it pins is the
+        // documented tie rule: of equally good outcomes the λ listed first wins, here the route of λ = 0.1.
+        // (ClarkeWrightContractTest sweeps an instance where every λ gives another cost.)
         TestClarkeWright swept = new TestClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("T1",
                 10))),
                 new RecostingLocalSearch(calculation), closed.destination(), OptimizationType.NO_RESTRICTION,
@@ -535,6 +550,8 @@ class ClarkeWrightAlgorithmTest {
 
         PlanInvariants.assertValidSolution(plans, closed.origin(), closed.destination(), closed.customers());
         assertThat(PlanInvariants.referenceTotalCost(plans)).isEqualTo(60);
+        assertThat(plans).extracting(TestPlan::getNodes).containsExactly(List.of(closed.origin(), closed.customer("B"),
+                closed.customer("C"), closed.customer("A"), closed.destination()));
     }
 
     @Test
@@ -547,7 +564,13 @@ class ClarkeWrightAlgorithmTest {
 
         List<TestPlan> plans = swept.plan(closed.origin(), closed.customers());
 
+        // On this symmetric instance both orientations of a pair save the same, so every β blend equals the plain
+        // saving and the grid has two distinct outcomes, one per λ: λ = 0.5 gives (B,C) 45, (A,C) 30, (A,B) 25 and
+        // the route O-B-C-A-D; λ = 1 gives O-A-B-C-D. Both cost 60, and the combination listed first, (0.5, 0.25),
+        // wins the tie.
         PlanInvariants.assertValidSolution(plans, closed.origin(), closed.destination(), closed.customers());
+        assertThat(plans).extracting(TestPlan::getNodes).containsExactly(List.of(closed.origin(), closed.customer("B"),
+                closed.customer("C"), closed.customer("A"), closed.destination()));
     }
 
     @Test
@@ -616,6 +639,12 @@ class ClarkeWrightAlgorithmTest {
         assertThat(plans).allSatisfy(plan -> assertThat(plan.getCustomers().stream()
                 .map(TestNode::getZone).distinct())
                 .as("plan %s never mixes zones", plan.getCode()).hasSize(1));
+        // Open routes: s(A1,A2) = c(O,A2) − c(A1,A2) = 20 − 10 = 10 against 0 the other way round, and
+        // s(B1,B2) = 120 − 10 = 110 against 100, so each zone is one route, near customer first. The savings across
+        // the zones (for example s(A2,B2) = 120 − 100 = 20) are never formed.
+        assertThat(plans).extracting(TestPlan::getNodes).containsExactlyInAnyOrder(
+                List.of(origin, customers.get(0), customers.get(1)),
+                List.of(origin, customers.get(2), customers.get(3)));
     }
 
     @Test
@@ -638,6 +667,12 @@ class ClarkeWrightAlgorithmTest {
 
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(plans, List.of(noZone, a, b));
         PlanInvariants.assertTrackablesAreDistinct(plans);
+        // N (no zone) and A (zone "NoZone") are each alone in their zone, so no saving is formed and nothing merges:
+        // three single-customer round trips, the previous one among them.
+        assertThat(plans).extracting(TestPlan::getNodes).containsExactlyInAnyOrder(
+                List.of(closed.origin(), noZone, closed.destination()),
+                List.of(closed.origin(), a, closed.destination()),
+                List.of(closed.origin(), b, closed.destination()));
     }
 
     @Test
@@ -716,6 +751,24 @@ class ClarkeWrightAlgorithmTest {
         List<TestPlan> second = clarkeWright(closed, calculation, fleet).plan(closed.origin(), closed.customers());
 
         assertThat(first).isEqualTo(second);
+    }
+
+    @Test
+    void theParallelSweepOverALambdaBetaGridIsDeterministicToo() {
+        // A single λ never leaves the calling thread. Six grid points over thirty customers run on the common pool,
+        // where the order in which the workers finish varies from run to run; the outcome must not.
+        Problems.Problem problem = Problems.random(5L, 30, 6, 6, 1_000);
+        List<List<TestPlan>> runs = new ArrayList<>();
+        for (int run = 0; run < 4; run++) {
+            MatrixCostCalculation calculation = problem.calculation();
+            runs.add(new TestClarkeWright(calculation, problem.assignment(),
+                    new RecostingLocalSearch(calculation), null, OptimizationType.NO_RESTRICTION,
+                    List.of(0.6, 1.0, 1.4), List.of(0.3, 0.8)).plan(problem.origin(), problem.customers()));
+        }
+
+        assertThat(runs.getFirst()).hasSizeGreaterThan(1);
+        assertThat(runs).allSatisfy(plans -> assertThat(plans).isEqualTo(runs.getFirst()));
+        PlanInvariants.assertValidSolution(runs.getFirst(), problem.origin(), null, problem.customers());
     }
 
     @Test

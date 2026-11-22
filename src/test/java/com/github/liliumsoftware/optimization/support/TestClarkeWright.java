@@ -43,6 +43,7 @@ public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPl
     private final TestNode destination;
     private TestPlan.Equality planEquality = TestPlan.Equality.VALUE;
     private boolean withoutOrigin;
+    private boolean singleWalk;
 
     public TestClarkeWright(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
@@ -91,6 +92,20 @@ public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPl
     public TestClarkeWright withoutOriginStops() {
         this.withoutOrigin = true;
         return this;
+    }
+
+    /**
+     * Walks the savings exactly once, as versions before 3.2.0 did: a saving the assignment refuses is not tried
+     * again.
+     */
+    public TestClarkeWright singleWalk() {
+        this.singleWalk = true;
+        return this;
+    }
+
+    @Override
+    protected boolean isRejectedSavingRetried() {
+        return !singleWalk;
     }
 
     // ------------------------------------------------------------------ exposed internals
