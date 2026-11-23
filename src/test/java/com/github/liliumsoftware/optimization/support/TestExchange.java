@@ -31,6 +31,8 @@ import java.util.List;
  */
 public final class TestExchange extends AbstractExchangeAlgorithm<TestPlan, TestNode> {
 
+    private boolean costFirst;
+
     public TestExchange(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
             LocalSearchAlgorithm<TestPlan> localSearchAlgorithm,
@@ -38,6 +40,20 @@ public final class TestExchange extends AbstractExchangeAlgorithm<TestPlan, Test
             ExchangeRelocateType type, int neighbors, int chain, boolean cross) {
         super(costCalculation, trackableAssignment, localSearchAlgorithm, insertionAlgorithm, type, neighbors, chain,
                 cross);
+    }
+
+    /**
+     * Declares the plan cost independent of the assigned resource, so candidates are judged by cost before the fleet
+     * is re-assigned (true for {@code TestPlan} unless a cost multiplier is in play).
+     */
+    public TestExchange costFirst() {
+        this.costFirst = true;
+        return this;
+    }
+
+    @Override
+    protected boolean isCostIndependentOfResources() {
+        return costFirst;
     }
 
     /**

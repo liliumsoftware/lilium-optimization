@@ -34,7 +34,9 @@ import java.util.List;
  *
  * <p>Every plan pair is tried in both orientations: either plan's segment may be the first one. A swap of
  * {@code [i, i + x)} of the first plan with {@code [j, j + y)} of the second plan is tried only when both segments
- * consist of customers (depots never move), the plans' zones are neighbours, and the first stop of the second segment
+ * consist of customers (depots never move), the plans' zones are neighbours, under {@code SIMPLE} and {@code TWO_OPT}
+ * the zone of every stop of either segment is a neighbour of the zone of the plan that receives it (the rule insertion
+ * applies itself under {@code INSERTION}), and the first stop of the second segment
  * is among the {@code neighbors} nearest nodes of the first stop of the first segment (see the class description of
  * {@link AbstractExchangeRelocateAlgorithm}). {@code x} ranges up to {@code chain}; {@code y} up to {@code chain} with
  * {@code cross}, otherwise {@code y = 1}, so without {@code cross} a multi-stop segment of either plan may be swapped

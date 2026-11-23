@@ -30,12 +30,28 @@ import java.util.List;
  */
 public final class TestRelocate extends AbstractRelocateAlgorithm<TestPlan, TestNode> {
 
+    private boolean costFirst;
+
     public TestRelocate(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
             LocalSearchAlgorithm<TestPlan> localSearchAlgorithm,
             AbstractInsertionAlgorithm<TestPlan, TestNode, ?> insertionAlgorithm,
             ExchangeRelocateType type, int neighbors, int chain) {
         super(costCalculation, trackableAssignment, localSearchAlgorithm, insertionAlgorithm, type, neighbors, chain);
+    }
+
+    /**
+     * Declares the plan cost independent of the assigned resource, so candidates are judged by cost before the fleet
+     * is re-assigned (true for {@code TestPlan} unless a cost multiplier is in play).
+     */
+    public TestRelocate costFirst() {
+        this.costFirst = true;
+        return this;
+    }
+
+    @Override
+    protected boolean isCostIndependentOfResources() {
+        return costFirst;
     }
 
     public boolean applyPair(List<TestPlan> plans, TestPlan firstPlan, TestPlan secondPlan) {

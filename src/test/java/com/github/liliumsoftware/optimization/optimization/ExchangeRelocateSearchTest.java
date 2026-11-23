@@ -132,6 +132,12 @@ class ExchangeRelocateSearchTest {
 
         assertThat(exchange.asked).isNotEmpty();
         assertThat(exchange.duplicates).isEmpty();
+        // The search really went through several length combinations of one start pair: [O, N1, F1, N2] (1980)
+        // + [O, F2] (1010) = 2990. At the start pair (N1, F2) the swaps of [N1, F1, N2] and of [N1, F1] against F2 do
+        // not pay, the swap of N1 alone does: [O, F2, F1, N2] (2000) + [O, N1] (10) = 2010. At the next visit the pair
+        // (F2, N1) trades [F2, F1] for N1: [O, N1, N2] (20) + [O, F2, F1] (1020) = 1040, where nothing improves.
+        assertThat(routes(result)).containsExactly(List.of("p1", "O", "N1", "N2"), List.of("p2", "O", "F2", "F1"));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1040);
         PlanInvariants.assertValidSolution(result, origin, null, List.of(near1, near2, far1, far2));
     }
 

@@ -178,6 +178,8 @@ Use <code>ValidationChecker.getPartition()</code> to read the accepted and rejec
 
 Clarke-Wright retries savings refused by the fleet after another merge succeeds. Override <code>isRejectedSavingRetried()</code> for a single pass. Override <code>needsLocalSearch</code> when an unchanged resource still needs another search.
 
+Exchange and relocate can compare cost before fleet assignment when the consumer overrides <code>isCostIndependentOfResources()</code>.
+
 ## Package structure
 
 ```

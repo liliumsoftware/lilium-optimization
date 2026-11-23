@@ -77,6 +77,14 @@ import java.util.stream.Collectors;
  * lists concurrently. {@link #apply(List, int)} runs zone groups in parallel, so the collaborators must be thread-safe
  * as well (the library's own are).
  *
+ * <p><strong>Algorithm.</strong> A deterministic destroy-and-repair descent in the spirit of large neighbourhood search
+ * (Shaw 1998): worst-placed removal of a chain from one route, repair by the configured insertion heuristic, accepted
+ * only on a strict improvement. It is not the randomized, annealing-driven LNS of the literature: nothing is random and
+ * no worsening move is ever accepted, so it ends in a local optimum of its own neighbourhood, not in a global one. A
+ * pass probes up to n·{@code destroyRepairChain} chains for n customers; each probe copies all plans (O(n)), re-inserts
+ * up to {@code destroyRepairChain} customers and runs one resource assignment. The repaired routes are judged by the
+ * insertion algorithm's feasibility checker and by the assignment.
+ *
  * @param <P> the plan type
  * @param <N> the node type
  */
@@ -218,7 +226,7 @@ public abstract class AbstractDestroyRepairAlgorithm<P
                                     continue;
                                 }
 
-                                List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+                                List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
                                 if (destroyAndRepair(otherPlans, tempPlans, i, j, k + 1) && compare(tempPlans,
                                         bestPlans)) {
                                     bestPlans = tempPlans;
@@ -308,7 +316,7 @@ public abstract class AbstractDestroyRepairAlgorithm<P
                     continue;
                 }
 
-                List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+                List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
                 if (destroyAndRepair(otherPlans, tempPlans, index, j, k + 1) && compare(tempPlans, bestPlans)) {
                     bestPlans = tempPlans;
                 }
