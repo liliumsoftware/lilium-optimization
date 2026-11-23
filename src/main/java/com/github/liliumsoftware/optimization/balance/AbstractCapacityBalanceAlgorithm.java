@@ -38,18 +38,17 @@ import java.util.stream.Collectors;
  * <p>Each step looks at the plans below the floor from the lowest capacity up and, for the first that can receive a
  * customer, tries every customer of every other plan with at least two customers whose zone neighbours the receiving
  * plan's: the customer is placed at the receiving plan's best position found by the insertion algorithm
- * ({@link AbstractInsertionAlgorithm#getBestInsertionCandidate(List, Nodeable, int...)}), removed from its donor,
- * and the resources are
- * re-assigned with {@link TrackableAssignment#assignGreedy(List, List)}. A transfer is admissible only when that
- * assignment succeeds and the total shortfall below the floor, measured after the re-assignment, strictly shrinks; so
- * customers never bounce between plans below the floor, a donor may itself drop below the floor when that still
- * reduces the total shortfall, and the loop terminates even when {@link #getCapacity(Planable)} depends on the
- * assigned resource. Among the admissible transfers the step keeps the one whose plan set is <em>cheapest</em>
+ * ({@link AbstractInsertionAlgorithm#getBestInsertionCandidate(List, Nodeable, int...)}), removed from its donor, and
+ * the resources are re-assigned with {@link TrackableAssignment#assignGreedy(List, List)}. A transfer is admissible
+ * only when that assignment succeeds and the total shortfall below the floor, measured after the re-assignment,
+ * strictly shrinks; so customers never bounce between plans below the floor, a donor may itself drop below the floor
+ * when that still reduces the total shortfall, and the loop terminates even when {@link #getCapacity(Planable)} depends
+ * on the assigned resource. Among the admissible transfers the step keeps the one whose plan set is <em>cheapest</em>
  * ({@code min} under {@link #plansComparator()}). A donor always keeps at least one customer, as in
  * {@link AbstractNodeBalanceAlgorithm}, so balancing never empties or removes a plan: dissolving a plan concentrates
  * load rather than evening it out, and is left to the merge algorithms. Steps repeat until every plan meets the floor
- * or no admissible transfer exists, and the best state seen is returned (smallest shortfall, then cheapest).
- * Balancing still trades cost for evenness; this choice only makes each step the least expensive way to do so.
+ * or no admissible transfer exists, and the best state seen is returned (smallest shortfall, then cheapest). Balancing
+ * still trades cost for evenness; this choice only makes each step the least expensive way to do so.
  *
  * <p>Plans are located by position and customers by code, never by {@code equals}. Every candidate is built on
  * copies, so neither the list passed in nor its plans are modified. {@link #cancel()} aborts with a
@@ -126,6 +125,8 @@ public abstract class AbstractCapacityBalanceAlgorithm<P extends Planable<P, N, 
      * One balancing step: the cheapest admissible transfer into the lowest plan below the floor that can receive one,
      * or {@code null} when every plan meets the floor or no transfer is possible.
      */
+    // null is this private step's "no admissible transfer" answer, distinct from any plan list
+    @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")
     private List<P> transfer(List<P> otherPlans, List<P> plans) {
         long shortfall = shortfall(plans);
         for (int minIndex : ascendingPositions(plans, this::getCapacity)) {
@@ -150,7 +151,7 @@ public abstract class AbstractCapacityBalanceAlgorithm<P extends Planable<P, N, 
                 C bestInsertionCandidate = insertionAlgorithm.getBestInsertionCandidate(receiver, nodePlan.getKey());
                 int donor = indexOfInstance(donors, nodePlan.getValue());
                 if (bestInsertionCandidate != null && donor >= 0) {
-                    List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+                    List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
                     tempPlans.set(minIndex, bestInsertionCandidate.getCandidatePlan());
                     P tempDonor = tempPlans.get(donorIndexes.get(donor));
                     tempDonor.getNodes().remove(indexOfCode(tempDonor.getNodes(), nodePlan.getKey().getCode()));

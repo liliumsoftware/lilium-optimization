@@ -78,9 +78,11 @@ public class DateTimePlanCodeGenerator implements PlanCodeGenerator {
     }
 
     /**
-     * A code for the given date-time: {@code yyMMdd} + 14-digit nano-of-day + 5 random digits (25 characters for
-     * years 2000 to 2099; other years are written in full, so a four-digit year gives 27). Unlike {@link #generate()}
-     * this does not track earlier codes: the same {@code date} gives codes that differ only in the random suffix.
+     * A code for the given date-time: {@code yyMMdd} + 14-digit nano-of-day + 5 random digits. The year takes two
+     * digits for 2000 to 2099 (a 25-character code); any other year is written as its absolute value modulo 100 000
+     * with at least two digits (1999 gives a 27-character code), so the sign and any digit beyond the fifth are lost:
+     * years 5, -5 and 100 005 all print {@code 05}, exactly like 2005. Unlike {@link #generate()} this does not track
+     * earlier codes: the same {@code date} gives codes that differ only in the random suffix.
      *
      * @param date a date-time with a year, month, day and nano-of-day, such as a {@link LocalDateTime}
      * @return the code

@@ -25,8 +25,10 @@ import com.github.liliumsoftware.optimization.support.PlanInvariants;
 import com.github.liliumsoftware.optimization.support.TestNode;
 import com.github.liliumsoftware.optimization.support.TestOpenTwoOpt;
 import com.github.liliumsoftware.optimization.support.TestPlan;
+import com.github.liliumsoftware.optimization.support.TestTrackable;
 import com.github.liliumsoftware.optimization.support.TestTwoOpt;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -45,8 +47,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * route's structural invariants.
  *
  * <p>Expectations are hand-computed on the collinear instance {@code O(0,0), A(0,10), B(0,20), C(0,30)} under
- * Manhattan distance, and cross-checked against a brute-force optimum for random instances.
+ * Manhattan distance; on random instances the result is checked to be a local optimum of the search's own
+ * neighbourhood by enumerating that neighbourhood independently. Every test is bounded by a timeout, so a search that
+ * never terminates fails instead of blocking the build.
  */
+@Timeout(10)
 class OpenTwoOptTest {
 
     private final TestNode origin = TestNode.origin("O", 0, 0);
@@ -141,23 +146,43 @@ class OpenTwoOptTest {
 
         TestPlan result = twoOpt(calculation).apply(plan);
 
-        assertThat(PlanInvariants.referenceCost(result)).isLessThan(50);
-        assertThat(result.getNodes()).containsExactlyInAnyOrder(origin, a, b, c);
-        assertThat(result.getNodes().getFirst()).isEqualTo(origin);
+        // On a line from its end the search can only stop at the sorted order (see the collinear sweep below): the
+        // last stop changes from A to C and the cost drops to the distance of the farthest customer.
+        assertThat(result.getNodes()).containsExactly(origin, a, b, c);
+        assertThat(PlanInvariants.referenceCost(result)).isEqualTo(30);
     }
 
     @Test
     void aDestinationStaysPinnedToTheEnd() {
         TestNode destination = TestNode.destination("D", 0, 0);
         MatrixCostCalculation calculation = calc(List.of(origin, a, b, c, destination));
-        TestPlan plan = new TestPlan("p", List.of(origin, c, a, b, destination));
+        TestPlan plan = new TestPlan("p", List.of(origin, c, a, b, destination));   // 30 + 20 + 10 + 20 = 80
 
         TestPlan result = twoOpt(calculation).apply(plan);
 
-        assertThat(result.getNodes().getFirst()).isEqualTo(origin);
+        // First step, segment [C, A]: the reversal O-A-C-B-D = 10 + 20 + 10 + 20 = 60, the segment moved in front of
+        // the depot O-B-C-A-D = 20 + 10 + 20 + 10 = 60, and the third candidate (the one-stop tail B reversed) is the
+        // same route. Of equally cheap candidates the earliest wins: the reversal. 60 is twice the distance of the
+        // farthest customer, the least any closed tour costs, so nothing improves it further.
+        assertThat(result.getNodes()).containsExactly(origin, a, c, b, destination);
+        assertThat(PlanInvariants.referenceCost(result)).isEqualTo(60);
         assertThat(result.getNodes().getLast()).as("the return depot must stay last").isEqualTo(destination);
-        assertThat(result.getNodes()).containsExactlyInAnyOrder(origin, a, b, c, destination);
         PlanInvariants.assertNodeLayout(List.of(result));
+    }
+
+    @Test
+    void aDestinationStaysLastEvenWhenARouteEndingAtACustomerWouldBeCheaper() {
+        // The depot D(0,5) lies between the origin and the customers: O-B-A-D = 20 + 10 + 5 = 35 is the cheapest
+        // route that ends at D (O-A-B-D = 10 + 10 + 15 = 35 as well, not strictly cheaper, so the input stays).
+        // Routes that end at a customer are cheaper, O-D-A-B = 5 + 5 + 10 = 20, and must not be considered.
+        TestNode destination = TestNode.destination("D", 0, 5);
+        MatrixCostCalculation calculation = calc(List.of(origin, a, b, destination));
+        TestPlan plan = new TestPlan("p", List.of(origin, b, a, destination));
+
+        TestPlan result = twoOpt(calculation).apply(plan);
+
+        assertThat(result.getNodes()).containsExactly(origin, b, a, destination);
+        assertThat(result).isSameAs(plan);
     }
 
     @Test
@@ -191,17 +216,17 @@ class OpenTwoOptTest {
         MatrixCostCalculation calculation = calc(List.of(a, b, d));
 
         assertThat(twoOpt(calculation).apply(new TestPlan("p", List.of(a, b, d))).getNodes()).containsExactly(b, a, d);
-        assertThat(new com.github.liliumsoftware.optimization.support.TestTwoOpt(calculation,
-                new AlwaysFeasibleChecker())
+        assertThat(new TestTwoOpt(calculation, new AlwaysFeasibleChecker())
                 .apply(new TestPlan("p", List.of(a, b, d))).getNodes()).containsExactly(b, a, d);
     }
 
     @Test
     void theOriginIsNeverMoved() {
         MatrixCostCalculation calculation = calc(List.of(origin, a, b, c));
-        TestPlan plan = new TestPlan("p", List.of(origin, c, b, a));
+        TestPlan plan = new TestPlan("p", List.of(origin, c, b, a));   // 30 + 10 + 10 = 50
 
-        assertThat(twoOpt(calculation).apply(plan).getNodes().getFirst()).isEqualTo(origin);
+        // The customers are sorted behind the origin, which stays where it is: O-A-B-C = 30, the optimum of a line.
+        assertThat(twoOpt(calculation).apply(plan).getNodes()).containsExactly(origin, a, b, c);
     }
 
     // ---------------------------------------------------------------- degenerate sizes
@@ -210,12 +235,13 @@ class OpenTwoOptTest {
     void theAssignedResourceSurvivesAMove() {
         MatrixCostCalculation calculation = calc(List.of(origin, a, b));
         TestPlan plan = new TestPlan("p", List.of(origin, b, a));
-        plan.setTrackable(new com.github.liliumsoftware.optimization.support.TestTrackable("T1", 5));
+        plan.setTrackable(new TestTrackable("T1", 5));
 
         TestPlan result = twoOpt(calculation).apply(plan);
 
         assertThat(result.getNodes()).containsExactly(origin, a, b);
-        assertThat(result.getTrackable()).as("a local-search move must not unassign the plan").isNotNull();
+        assertThat(result.getTrackable()).as("a local-search move must neither unassign nor re-assign the plan")
+                .isEqualTo(new TestTrackable("T1", 5));
     }
 
     @Test
@@ -418,10 +444,10 @@ class OpenTwoOptTest {
 
     @ParameterizedTest
     @ValueSource(longs = {3L, 17L, 99L, 2718L})
-    void neverWorsensNeverBeatsTheOptimumAndSettlesAtALocalOptimum(long seed) {
+    void neverWorsensAndSettlesAtALocalOptimum(long seed) {
         Random random = new Random(seed);
         for (int trial = 0; trial < 25; trial++) {
-            int customerCount = 3 + random.nextInt(4);   // 3..6 keeps brute force cheap
+            int customerCount = 3 + random.nextInt(4);
             List<TestNode> customers = new ArrayList<>();
             for (int i = 0; i < customerCount; i++) {
                 customers.add(TestNode.customer("C" + i, random.nextInt(60), random.nextInt(60), 1));
@@ -445,16 +471,45 @@ class OpenTwoOptTest {
             long after = PlanInvariants.referenceCost(result);
 
             assertThat(after).as("never worsens (seed %d)", seed).isLessThanOrEqualTo(before);
-            assertThat(after).as("never beats the brute-force optimum (seed %d)", seed)
-                    .isGreaterThanOrEqualTo(bruteForceOptimum(customers));
             assertThat(result.getNodes()).as("still a permutation of the same stops (seed %d)", seed)
                     .containsExactlyInAnyOrderElementsOf(initial);
             assertThat(result.getNodes()).doesNotHaveDuplicates();
             assertThat(result.getNodes().getFirst()).isEqualTo(origin);
 
-            // A local optimum: running again cannot improve further, and it terminates rather than oscillating.
+            // A local optimum: running again cannot improve further, and none of the moves the search may try is
+            // cheaper. (Comparing with the brute-force optimum would prove nothing: no order beats the optimum.)
             assertThat(PlanInvariants.referenceCost(twoOpt.apply(result.copy()))).isEqualTo(after);
             assertNoCandidateMoveIsCheaper(result.getNodes(), seed);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {4L, 44L, 444L})
+    void onALineFromItsEndTheSearchProvablyReachesTheOptimum(long seed) {
+        // The reversal is one of the three candidates of every step, and on a line that starts at the origin an order
+        // that is not sorted by distance always has an improving reversal (reverse from the first misplaced position
+        // up to and including the nearest misplaced customer). So the search can only stop at the sorted order, whose
+        // cost is the distance of the farthest customer: the optimum.
+        Random random = new Random(seed);
+        for (int trial = 0; trial < 30; trial++) {
+            List<TestNode> sorted = new ArrayList<>();
+            int y = 0;
+            int customerCount = 3 + random.nextInt(6);
+            for (int i = 0; i < customerCount; i++) {
+                y += 1 + random.nextInt(20);
+                sorted.add(TestNode.customer("C" + i, 0, y, 1));
+            }
+            List<TestNode> shuffled = new ArrayList<>(sorted);
+            Collections.shuffle(shuffled, random);
+            List<TestNode> initial = new ArrayList<>(List.of(origin));
+            initial.addAll(shuffled);
+            List<TestNode> expected = new ArrayList<>(List.of(origin));
+            expected.addAll(sorted);
+
+            TestPlan result = twoOpt(calc(initial)).apply(new TestPlan("p", initial));
+
+            assertThat(result.getNodes()).as("seed %d, from %s", seed, initial).containsExactlyElementsOf(expected);
+            assertThat(PlanInvariants.referenceCost(result)).isEqualTo(y);
         }
     }
 

@@ -52,6 +52,12 @@ import java.util.List;
  * the best plan found so far (at worst the input). The class holds no mutable state beyond the signal flags, so one
  * instance may improve independent plans concurrently.
  *
+ * <p><strong>Algorithm.</strong> First-improvement 2-opt extended by two Or-opt style moves towards the free end of an
+ * open path. Like the closed variant it recosts every candidate in full (O(n) per candidate, three candidates per
+ * position pair, O(n²) pairs per pass), so it is correct for asymmetric and plan-dependent costs. Deterministic; the
+ * result is a local optimum of these three moves, not a global one, and the search terminates because every accepted
+ * step strictly lowers an integral cost.
+ *
  * @param <P> the plan type
  * @param <N> the node type
  */
@@ -80,6 +86,7 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
      * @throws ArithmeticException   if a plan's cost does not fit a {@code long}
      * @throws IllegalStateException if the cost matrix is uninitialized or lacks a stop of the plan
      */
+    @Override
     public P apply(P plan) {
         if (!this.supports(plan)) {
             return plan;

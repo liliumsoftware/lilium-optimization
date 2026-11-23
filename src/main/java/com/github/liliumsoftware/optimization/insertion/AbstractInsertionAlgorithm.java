@@ -73,6 +73,13 @@ import java.util.Objects;
  * <p><strong>Thread-safety.</strong> The instance holds only its collaborators, the {@code regret} flag and the two
  * {@link BaseAlgorithm} flags, so it may run concurrently on independent plan lists as far as the collaborators allow.
  *
+ * <p><strong>Algorithm.</strong> Cheapest insertion and regret insertion (regret summed over all plans, i.e.
+ * "regret-m"), two classic greedy constructions. Deterministic for a given input order, and heuristic: each customer is
+ * placed where it is cheapest <em>now</em>, which need not lead to a cheapest final plan set, and regret insertion only
+ * reorders the customers. One customer costs one probe per slot of every considered plan, and a probe copies the plan
+ * and recosts it, so for a plan of length L that is O(L²) and for all plans O(Σ L²); a cheapest batch of b customers
+ * repeats that b times, a regret batch about b²/2 times because every round re-evaluates every remaining customer.
+ *
  * @param <P> plan/route type
  * @param <N> node/stop type
  * @param <C> concrete insertion-candidate type produced by this algorithm

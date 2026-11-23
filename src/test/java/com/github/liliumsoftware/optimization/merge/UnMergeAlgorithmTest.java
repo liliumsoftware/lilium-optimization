@@ -72,6 +72,17 @@ class UnMergeAlgorithmTest {
         return new TestAssignment(List.of(new TestTrackable("T1", 9), new TestTrackable("T2", 9)));
     }
 
+    /**
+     * Every plan as its code followed by the codes of its stops, so a result is pinned as exact routes.
+     */
+    private static List<List<String>> routes(List<TestPlan> plans) {
+        return plans.stream().map(plan -> {
+            List<String> route = new ArrayList<>(List.of(plan.getCode()));
+            plan.getNodes().forEach(node -> route.add(node.getCode()));
+            return route;
+        }).toList();
+    }
+
     // ---------------------------------------------------------------- single-zone un-merge
 
     @Test
@@ -90,6 +101,8 @@ class UnMergeAlgorithmTest {
         assertThat(result).allSatisfy(plan -> assertThat(plan.getCustomers().stream()
                 .map(TestNode::getZone).distinct())
                 .as("plan %s now serves one zone", plan.getCode()).hasSize(1));
+        // A2 is the only Z1 customer of the mixed plan: it is appended to the single-zone plan, B1 stays behind.
+        assertThat(routes(result)).containsExactly(List.of("z1-only", "O", "A1", "A2"), List.of("mixed", "O", "B1"));
     }
 
     @Test
@@ -102,8 +115,8 @@ class UnMergeAlgorithmTest {
 
         List<TestPlan> result = new TestSingleUnMerge(fleet(), new RecostingLocalSearch(calculation)).apply(plans);
 
-        assertThat(result).hasSize(1);
-        assertThat(result.getFirst().getCustomers()).containsExactlyInAnyOrder(zone1First, zone1Second);
+        // The first orientation is accepted: "first" keeps its place and takes A2 behind A1; "second" is dropped.
+        assertThat(routes(result)).containsExactly(List.of("first", "O", "A1", "A2"));
         PlanInvariants.assertNoEmptyPlans(result);
     }
 
@@ -122,6 +135,9 @@ class UnMergeAlgorithmTest {
 
         PlanInvariants.assertNodeLayout(result);
         assertThat(result).allSatisfy(plan -> assertThat(plan.getNodes().getLast()).isEqualTo(destination));
+        // A2 moves in front of the single-zone plan's destination (an unchanged input would pass the checks above).
+        assertThat(routes(result)).containsExactly(List.of("z1-only", "O", "A1", "A2", "D"),
+                List.of("mixed", "O", "B1", "D"));
     }
 
     @Test
@@ -171,6 +187,8 @@ class UnMergeAlgorithmTest {
                 .as("plan %s ends up zone-pure", plan.getCode()).hasSize(1));
         assertThat(result.stream().flatMap(plan -> plan.getCustomers().stream().map(TestNode::getZone)).distinct())
                 .as("the two plans cover different zones").hasSize(2);
+        // p1 (tried first) keeps Z2, the zone that sorts second, and receives B2; p2 keeps Z1 and receives A1.
+        assertThat(routes(result)).containsExactly(List.of("p1", "O", "B1", "B2"), List.of("p2", "O", "A2", "A1"));
     }
 
     @Test
@@ -199,6 +217,10 @@ class UnMergeAlgorithmTest {
 
         PlanInvariants.assertNodeLayout(result);
         assertThat(result).allSatisfy(plan -> assertThat(plan.getNodes().getLast()).isEqualTo(destination));
+        // Zones sort Z1 < Z2: the plan tried first (p1) gives up its Z1 customer A1 and receives p2's Z2 customer B2 in
+        // front of its destination; p2 gives up B2 and receives A1 the same way.
+        assertThat(routes(result)).containsExactly(List.of("p1", "O", "B1", "B2", "D"),
+                List.of("p2", "O", "A2", "A1", "D"));
     }
 
     @Test
@@ -236,9 +258,10 @@ class UnMergeAlgorithmTest {
         assertThat(new TestSingleUnMerge(fleet(), new RecostingLocalSearch(calculation),
                 OptimizationType.NO_RESTRICTION)
                 .apply(plans)).isEqualTo(snapshot);
-        assertThat(new TestSingleUnMerge(fleet(), new RecostingLocalSearch(calculation), OptimizationType.LOCATION_ZONE)
-                .apply(new ArrayList<>(snapshot)))
-                .as("the zone-restricted default still un-merges").isNotEqualTo(snapshot);
+        assertThat(routes(new TestSingleUnMerge(fleet(), new RecostingLocalSearch(calculation),
+                OptimizationType.LOCATION_ZONE).apply(new ArrayList<>(snapshot))))
+                .as("the zone-restricted default still un-merges")
+                .containsExactly(List.of("single", "O", "A1", "A2"), List.of("mixed", "O", "B1"));
     }
 
     @Test

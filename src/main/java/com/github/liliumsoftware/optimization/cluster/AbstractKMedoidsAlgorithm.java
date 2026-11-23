@@ -70,6 +70,12 @@ import java.util.stream.Collectors;
  * <p><strong>Thread-safety.</strong> The instance holds only its collaborators and the two {@link BaseAlgorithm}
  * flags; {@link #apply} may run concurrently on independent inputs as far as the collaborators allow.
  *
+ * <p><strong>Algorithm.</strong> The alternating ("Voronoi iteration") k-medoids heuristic with capacity-aware
+ * assignment, not the PAM swap method: medoid update and customer re-assignment alternate until the medoid set repeats.
+ * Deterministic. It minimises nothing globally; the best round seen is returned. A round offers every customer to up
+ * to m seed plans, each offer one insertion on a copy plus one assignment of the whole set, and the number of rounds is
+ * bounded only by the number of distinct medoid sets.
+ *
  * @param <P> the plan/route type
  * @param <N> the node/stop type
  */

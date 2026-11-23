@@ -49,6 +49,11 @@ import java.util.stream.Collectors;
  * the list with the un-merges accepted so far. Both signals are forwarded to the local search. The class holds no
  * mutable state beyond the signal flags, so one instance may run on independent lists concurrently.
  *
+ * <p><strong>Algorithm.</strong> A zone clean-up, not a cost optimizer: moves are accepted when the zone condition
+ * improves and the resources can be assigned, without a cost test, so the total cost may rise. Deterministic. A scan
+ * has m(m − 1) ordered plan pairs, each candidate a copy of all plans, a local search and a resource assignment. The
+ * whole plan set must be passed: resources are re-assigned among the plans of the list alone.
+ *
  * @param <P> the plan type
  * @param <N> the node type
  */
@@ -174,7 +179,7 @@ public abstract class AbstractSingleUnMergeAlgorithm<P
      */
     protected boolean unMerge(List<P> plans, P firstPlan, P secondPlan) {
         if (supports(firstPlan, secondPlan)) {
-            List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+            List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
             P tempFirstPlan = tempPlans.get(plans.indexOf(firstPlan));
             P tempSecondPlan = tempPlans.get(plans.indexOf(secondPlan));
 

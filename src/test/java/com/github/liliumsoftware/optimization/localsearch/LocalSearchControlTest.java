@@ -28,6 +28,7 @@ import com.github.liliumsoftware.optimization.support.TestOpenTwoOpt;
 import com.github.liliumsoftware.optimization.support.TestPlan;
 import com.github.liliumsoftware.optimization.support.TestTwoOpt;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +46,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>The main instance is the collinear open route {@code O(0,0) B(0,20) A(0,10) D(0,40) C(0,30)}, cost
  * {@code 20 + 10 + 30 + 10 = 70}. Both variants first reverse {@code [B, A]} ({@code O A B D C}, cost 50) and then
  * {@code [D, C]} ({@code O A B C D}, the optimum 40), so a run stopped after the first accepted move ends at 50.
+ *
+ * <p>Every test is bounded by a timeout, so a search that never terminates fails instead of blocking the build.
  */
+@Timeout(10)
 class LocalSearchControlTest {
 
     private final TestNode origin = TestNode.origin("O", 0, 0);
