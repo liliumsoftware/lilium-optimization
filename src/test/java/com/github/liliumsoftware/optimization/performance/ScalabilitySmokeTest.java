@@ -31,6 +31,7 @@ import com.github.liliumsoftware.optimization.support.TestInsertion;
 import com.github.liliumsoftware.optimization.support.TestPlan;
 import com.github.liliumsoftware.optimization.support.TestTwoOpt;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -48,7 +49,11 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * <p>The ceilings are deliberately enormous relative to the real runtime (the whole class finishes in a couple
  * of seconds on ordinary hardware), so they cannot fail because a machine is busy; they only fail if something
  * stops terminating in any reasonable time. No assertion here depends on wall-clock precision.
+ *
+ * <p>The class-level timeout (on a separate thread, because the construction also searches on pool threads) covers the
+ * calls that are not wrapped in a preemptive timeout of their own.
  */
+@Timeout(value = 300, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class ScalabilitySmokeTest {
 
     @ParameterizedTest
@@ -69,6 +74,10 @@ class ScalabilitySmokeTest {
         PlanInvariants.assertTrackablesAreDistinct(plans);
         PlanInvariants.assertCustomerCountWithinCapacity(plans);
         assertThat(plans).hasSizeLessThanOrEqualTo(vehicleCount);
+        // Conservation: the fleet has seats for two to four times the customers, so finishing fast must not mean
+        // finishing with customers missing (or with customers that were never asked for).
+        PlanInvariants.assertAllCustomersVisitedExactlyOnce(plans, problem.customers());
+        PlanInvariants.assertLibraryCostMatchesIndependentCost(plans, calculation::calculateCost);
     }
 
     @Test
@@ -95,6 +104,11 @@ class ScalabilitySmokeTest {
         PlanInvariants.assertNoDuplicateCustomers(plans);
         PlanInvariants.assertCustomerCountWithinCapacity(plans);
         PlanInvariants.assertLibraryCostMatchesIndependentCost(plans, calculation::calculateCost);
+        // Conservation through all three stages: ten vehicles of twenty seats for fifty customers.
+        PlanInvariants.assertAllCustomersVisitedExactlyOnce(plans, problem.customers());
+        PlanInvariants.assertEveryPlanHasTrackable(plans);
+        PlanInvariants.assertTrackablesAreDistinct(plans);
+        assertThat(plans).hasSizeLessThanOrEqualTo(problem.trackables().size());
     }
 
     @Test
@@ -130,8 +144,11 @@ class ScalabilitySmokeTest {
 
         assertThat(PlanInvariants.customersOf(result))
                 .containsExactlyInAnyOrderElementsOf(PlanInvariants.customersOf(before));
+        PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, problem.customers());
         PlanInvariants.assertNoDuplicateCustomers(result);
         PlanInvariants.assertTrackablesAreDistinct(result);
+        assertThat(PlanInvariants.referenceTotalCost(result)).as("a cost-improving pass never raises the total")
+                .isLessThanOrEqualTo(PlanInvariants.referenceTotalCost(before));
     }
 
 }

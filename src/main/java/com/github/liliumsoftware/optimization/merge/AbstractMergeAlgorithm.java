@@ -49,6 +49,14 @@ import java.util.stream.Collectors;
  * and returns the list with the merges accepted so far. Both signals are forwarded to the local search. The class
  * holds no mutable state beyond the signal flags, so one instance may run on independent lists concurrently.
  *
+ * <p><strong>Algorithm.</strong> Greedy route concatenation: for a pair, first plan followed by second and second
+ * followed by first, never a reversed route (the local search may reorder the merged route afterwards). First
+ * improvement, deterministic, heuristic. With m plans a scan has m(m − 1) ordered candidates, each a copy of all plans,
+ * one local search and one resource assignment, and at most m − 1 merges can be accepted. The merged route is gated by
+ * the zone rule and the resource assignment; it is not shown to a {@code FeasibilityChecker} (only the local search may
+ * consult one for its own moves), so the {@code assign} hook must reject a merged route the domain cannot serve.
+ * The whole plan set must be passed: resources are re-assigned among the plans of the list alone.
+ *
  * @param <P> the plan type
  * @param <N> the node type
  * @param <T> the trackable (resource) type
@@ -148,7 +156,7 @@ public abstract class AbstractMergeAlgorithm<P
      */
     protected boolean merge(List<P> plans, P firstPlan, P secondPlan) {
         if (supports(firstPlan, secondPlan)) {
-            List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+            List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
             P tempFirstPlan = tempPlans.get(plans.indexOf(firstPlan));
             P tempSecondPlan = tempPlans.get(plans.indexOf(secondPlan));
 

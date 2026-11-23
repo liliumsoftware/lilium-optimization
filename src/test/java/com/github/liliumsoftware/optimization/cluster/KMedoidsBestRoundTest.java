@@ -35,18 +35,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Pins which plans {@link AbstractKMedoidsAlgorithm} returns: customers a round could not place are offered again in
  * later rounds, and the result is the best round (most customers served, then lowest total cost), not the last one,
- * also when an interrupt ends the run early.
+ * also when a later round serves fewer customers or an interrupt ends the run early.
  */
 class KMedoidsBestRoundTest {
 
     /**
-     * A k-medoids run on one capacity-{@code capacity} unit that records its seeds and lets customers coded {@code X…}
-     * join only the cluster of medoid {@code M}.
+     * A k-medoids run on {@code units} capacity-{@code capacity} units that records its seeds and lets customers coded
+     * {@code X…} join only the cluster of medoid {@code M}.
      */
     private static AbstractKMedoidsAlgorithm<TestPlan, TestNode> kMedoids(MatrixCostCalculation calculation,
-            int capacity, TestInsertion insertion, List<String> seeds) {
+            int units, int capacity, TestInsertion insertion, List<String> seeds) {
         return new AbstractKMedoidsAlgorithm<>(calculation,
-                new TestAssignment(List.of(new TestTrackable("T", capacity))), insertion) {
+                new TestAssignment(List.of(new TestTrackable("T", capacity, units, false))), insertion) {
             @Override
             protected TestPlan getNewPlan(TestNode depot, TestNode customer) {
                 seeds.add(customer.getCode());
@@ -83,7 +83,7 @@ class KMedoidsBestRoundTest {
 
         TestInsertion insertion = new TestInsertion(calculation, new AlwaysFeasibleChecker(), false);
 
-        List<TestPlan> result = kMedoids(calculation, 9, insertion, seeds).apply(origin, List.of(), plans);
+        List<TestPlan> result = kMedoids(calculation, 1, 9, insertion, seeds).apply(origin, List.of(), plans);
 
         assertThat(seeds).containsExactly("A", "M");
         assertThat(result).singleElement().extracting(TestPlan::getCode).isEqualTo("km-M");
@@ -92,18 +92,66 @@ class KMedoidsBestRoundTest {
     }
 
     @Test
-    void anInterruptReturnsTheBestRoundSoFarNotTheRoundInProgress() {
-        // One unit for two seeds (see KMedoidsAlgorithmTest#stopsOnlyOnceTheMedoidSetNoLongerChanges): round one gives
-        // O-C1-C2-C3-C0 (400), round two, seeded around C1, gives O-C0-C3-C1-C2 (434). The interrupt is raised during
-        // round two's first insertion; round two completes, but the run returns round one, the cheaper of the two.
-        // Before, the round in progress was returned.
-        TestNode origin = TestNode.origin("O", 0, 0);
-        TestNode c0 = TestNode.customer("C0", 99, 21, 1);
-        TestNode c1 = TestNode.customer("C1", -10, -10, 1);
-        TestNode c2 = TestNode.customer("C2", 3, -89, 1);
-        TestNode c3 = TestNode.customer("C3", 23, 62, 1);
+    void aLaterRoundThatServesFewerCustomersDoesNotReplaceTheBest() {
+        // The same customers, but the input plan holds M alone and the others are unplanned. Round one seeds M, the
+        // one cluster X1 and X2 may join: Y (10 from M, ahead of the equally close A in input order) goes in front of M
+        // at no extra cost, A behind it, then X1 and X2 at the end: O-Y-M-A-X1-X2 = 50 + 10 + 10 + 80 + 1 = 151, all
+        // five customers. The medoid of those five is A (191 against M's 201), so round two seeds A: X1 and X2 find no
+        // admissible medoid and only M and Y join, O-Y-M-A = 70. Its medoid is M again (20), which repeats round one's
+        // set and ends the run. Round two is cheaper but serves three customers instead of five, so round one stays.
+        TestNode origin = TestNode.origin("O", 0, -50);
+        TestNode y = TestNode.customer("Y", 0, 0, 1);
+        TestNode m = TestNode.customer("M", 10, 0, 1);
+        TestNode a = TestNode.customer("A", 20, 0, 1);
+        TestNode x1 = TestNode.customer("X1", 100, 0, 1);
+        TestNode x2 = TestNode.customer("X2", 101, 0, 1);
         MatrixCostCalculation calculation = new MatrixCostCalculation();
-        calculation.initializeCostMatrix(List.of(origin, c0, c1, c2, c3));
+        calculation.initializeCostMatrix(List.of(origin, y, m, a, x1, x2));
+        List<String> seeds = new ArrayList<>();
+        List<TestPlan> plans = new ArrayList<>(List.of(new TestPlan("p", List.of(origin, m))));
+
+        TestInsertion insertion = new TestInsertion(calculation, new AlwaysFeasibleChecker(), false);
+
+        List<TestPlan> result = kMedoids(calculation, 1, 9, insertion, seeds)
+                .apply(origin, List.of(y, a, x1, x2), plans);
+
+        assertThat(seeds).as("round two ran, around A").containsExactly("M", "A");
+        assertThat(result).singleElement().extracting(TestPlan::getCode).isEqualTo("km-M");
+        assertThat(result.getFirst().getCustomers()).containsExactly(y, m, a, x1, x2);
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(151);
+    }
+
+    /**
+     * The three-round instance of the interrupt tests: C0 alone on the first plan, the other four on the second.
+     */
+    private static List<TestPlan> threeRoundPlans(TestNode origin, List<TestNode> customers) {
+        List<TestNode> second = new ArrayList<>(List.of(origin));
+        second.addAll(customers.subList(1, customers.size()));
+        return new ArrayList<>(List.of(new TestPlan("p0", List.of(origin, customers.getFirst())),
+                new TestPlan("p1", second)));
+    }
+
+    @Test
+    void anInterruptReturnsTheBestRoundSoFarNotTheRoundInProgress() {
+        // Two units, plans [C0] and [C1, C2, C3, C4]; Manhattan distances C0-C1 16, C0-C2 12, C0-C3 26, C0-C4 35,
+        // C1-C2 26, C1-C3 40, C1-C4 31, C2-C3 14, C2-C4 37, C3-C4 29; depot to C0..C4: 19, 33, 15, 7, 22.
+        // Round one: medoids C0 and C2 (77 against C3's 83 and 97 for C1 and C4). C3 joins C2 (14), C1 joins C0 (16),
+        // C4 joins C0 (35 against 37): O-C0-C1-C4 (19 + 16 + 31) + O-C3-C2 (7 + 14) = 87.
+        // Round two: medoids C1 (47 against C0's 51) and C3 (tied with C2, first in the route):
+        // O-C0-C1 (35) + O-C3-C2-C4 (7 + 14 + 37) = 93, worse than round one.
+        // Round three: medoids C0 (tied with C1, first in the route) and C3 (43):
+        // O-C2-C0-C1 (15 + 12 + 16) + O-C3-C4 (7 + 29) = 79, the best round; its medoids C0 and C3 repeat.
+        // An interrupt raised during round two's first insertion lets round two finish and then stops the run: the
+        // result is round one (87), neither the round in progress (93) nor the round three an uninterrupted run goes
+        // on to (79).
+        TestNode origin = TestNode.origin("O", 0, 0);
+        List<TestNode> customers = List.of(TestNode.customer("C0", -16, 3, 1), TestNode.customer("C1", -15, 18, 1),
+                TestNode.customer("C2", -11, -4, 1), TestNode.customer("C3", 0, -7, 1),
+                TestNode.customer("C4", 10, 12, 1));
+        List<TestNode> nodes = new ArrayList<>(List.of(origin));
+        nodes.addAll(customers);
+        MatrixCostCalculation calculation = new MatrixCostCalculation();
+        calculation.initializeCostMatrix(nodes);
         List<String> seeds = new ArrayList<>();
         AtomicInteger insertions = new AtomicInteger();
         List<AbstractKMedoidsAlgorithm<TestPlan, TestNode>> holder = new ArrayList<>();
@@ -116,17 +164,32 @@ class KMedoidsBestRoundTest {
                 return super.insert(plans, customer, index);
             }
         };
-        holder.add(kMedoids(calculation, 4, interrupting, seeds));
-        List<TestPlan> plans = new ArrayList<>(List.of(new TestPlan("p0", List.of(origin, c0, c2)),
-                new TestPlan("p1", List.of(origin, c1, c3))));
+        holder.add(kMedoids(calculation, 2, 5, interrupting, seeds));
 
-        List<TestPlan> result = holder.getFirst().apply(origin, List.of(), plans);
+        List<TestPlan> result = holder.getFirst().apply(origin, List.of(), threeRoundPlans(origin, customers));
+        List<String> uninterruptedSeeds = new ArrayList<>();
+        List<TestPlan> uninterrupted = kMedoids(calculation, 2, 5,
+                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), uninterruptedSeeds)
+                .apply(origin, List.of(), threeRoundPlans(origin, customers));
 
-        assertThat(seeds).as("round two ran").containsExactly("C0", "C1", "C1");
-        assertThat(insertions).hasValue(6);
-        assertThat(result).singleElement().extracting(TestPlan::getCode).isEqualTo("km-C0");
-        assertThat(result.getFirst().getCustomers()).containsExactly(c1, c2, c3, c0);
-        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(400);
+        assertThat(seeds).as("round two ran, round three did not").containsExactly("C0", "C2", "C1", "C3");
+        assertThat(insertions).as("rounds one and two placed three customers each").hasValue(6);
+        assertThat(routes(result)).containsExactly(List.of("km-C0", "O", "C0", "C1", "C4"),
+                List.of("km-C2", "O", "C3", "C2"));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(87);
+        // The control: without the interrupt the run goes on to round three and returns it.
+        assertThat(uninterruptedSeeds).containsExactly("C0", "C2", "C1", "C3", "C0", "C3");
+        assertThat(routes(uninterrupted)).containsExactly(List.of("km-C0", "O", "C2", "C0", "C1"),
+                List.of("km-C3", "O", "C3", "C4"));
+        assertThat(PlanInvariants.referenceTotalCost(uninterrupted)).isEqualTo(79);
+    }
+
+    private static List<List<String>> routes(List<TestPlan> plans) {
+        return plans.stream().map(plan -> {
+            List<String> route = new ArrayList<>(List.of(plan.getCode()));
+            plan.getNodes().forEach(node -> route.add(node.getCode()));
+            return route;
+        }).toList();
     }
 
 }

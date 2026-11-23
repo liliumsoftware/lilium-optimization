@@ -18,6 +18,7 @@ package com.github.liliumsoftware.optimization.balance;
 
 import com.github.liliumsoftware.optimization.OptimizationType;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
+import com.github.liliumsoftware.optimization.exception.CancelException;
 import com.github.liliumsoftware.optimization.support.AlwaysFeasibleChecker;
 import com.github.liliumsoftware.optimization.support.DemandFeasibilityChecker;
 import com.github.liliumsoftware.optimization.support.MatrixCostCalculation;
@@ -363,6 +364,104 @@ class BalanceContractTest {
 
         assertThat(insertionInterrupted[0]).isTrue();
         assertThat(balance.apply(plans)).containsExactlyElementsOf(originals);
+    }
+
+    @Test
+    void aCancelledCapacityBalanceCancelsTheInsertionAndAborts() {
+        List<TestNode> customers = customers(5, "NoZone", 2);
+        MatrixCostCalculation calculation = calculation(customers);
+        TestAssignment assignment = new TestAssignment(List.of(new TestTrackable("T1", 9), new TestTrackable("T2", 9)));
+        List<TestPlan> plans = new ArrayList<>(List.of(plan("full", "NoZone", customers.subList(0, 4)),
+                plan("empty", "NoZone", customers.subList(4, 5))));
+        assertThat(assignment.assign(plans)).isTrue();
+        boolean[] insertionCancelled = new boolean[1];
+        TestInsertion insertion = new TestInsertion(calculation, new AlwaysFeasibleChecker(), false) {
+            @Override
+            public void cancel() {
+                insertionCancelled[0] = true;
+                super.cancel();
+            }
+        };
+        TestCapacityBalance balance = new TestCapacityBalance(calculation, assignment, insertion, 4);
+
+        balance.cancel();
+
+        assertThat(insertionCancelled[0]).isTrue();
+        assertThatThrownBy(() -> balance.apply(plans)).isInstanceOf(CancelException.class);
+    }
+
+    // ---------------------------------------------------------------- directed zones and zone groups
+
+    @Test
+    void aCustomerMayOnlyMoveIntoAPlanWhoseZoneListsTheCustomersZone() {
+        // Directed neighbour lists: Z1 lists Z1 and Z2, Z2 lists only itself. A light Z1 plan may therefore take a
+        // customer out of a heavy Z2 plan, but a light Z2 plan may not take one out of a heavy Z1 plan: it is the
+        // receiving plan's list that is asked, not the customer's.
+        List<TestNode> zone1 = customers(4, "Z1", 1);
+        List<TestNode> zone2 = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            zone2.add(TestNode.customer("D" + i, "Z2", 0, 10 * (i + 1), 1));
+        }
+        List<TestNode> all = new ArrayList<>(zone1);
+        all.addAll(zone2);
+        MatrixCostCalculation calculation = calculation(all, OptimizationType.LOCATION_ZONE,
+                Map.of("Z1", List.of("Z1", "Z2"), "Z2", List.of("Z2")));
+        TestAssignment assignment = new TestAssignment(List.of(new TestTrackable("T1", 9), new TestTrackable("T2", 9)));
+
+        // light Z1 plan [C0], heavy Z2 plan [D0, D1, D2]: D0 is the cheapest to take (O-D0-C0 = 30 while the heavy
+        // plan stays at 30, against 50 + 30 for D1 and 70 + 20 for D2).
+        List<TestPlan> intoZone1 = new ArrayList<>(List.of(plan("light", "Z1", zone1.subList(0, 1)),
+                plan("heavy", "Z2", zone2.subList(0, 3))));
+        assertThat(assignment.assign(intoZone1)).isTrue();
+        List<TestPlan> balanced = new TestNodeBalance(calculation, assignment, insertion(calculation), 2)
+                .doOperation(List.of(), intoZone1);
+
+        assertThat(routes(balanced)).containsExactly(List.of("light", "O", "D0", "C0"),
+                List.of("heavy", "O", "D1", "D2"));
+
+        // light Z2 plan [D0], heavy Z1 plan [C0, C1, C2]: no Z1 customer is admissible, the input comes back.
+        List<TestPlan> intoZone2 = new ArrayList<>(List.of(plan("light", "Z2", zone2.subList(0, 1)),
+                plan("heavy", "Z1", zone1.subList(0, 3))));
+        assertThat(assignment.assign(intoZone2)).isTrue();
+
+        assertThat(new TestNodeBalance(calculation, assignment, insertion(calculation), 2)
+                .doOperation(List.of(), intoZone2)).isSameAs(intoZone2);
+        assertThat(routes(intoZone2)).containsExactly(List.of("light", "O", "D0"),
+                List.of("heavy", "O", "C0", "C1", "C2"));
+    }
+
+    @Test
+    void capacityBalancingAZoneGroupLeavesTheUnitsOfTheOtherGroupsAlone() {
+        // Two zones that do not neighbour each other, each with a plan of load 6 and a plan of load 2 below the floor
+        // of 4 (every customer demands 2). Each group moves one customer and re-assigns its two plans; the pool offers
+        // T1 and T2 first, which belong to the Z2 group, so a Z1 group that assigned from the whole pool (instead of
+        // the pool minus the other group's plans) would book them a second time.
+        List<TestNode> zone1 = customers(4, "Z1", 2);
+        List<TestNode> zone2 = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            zone2.add(TestNode.customer("D" + i, "Z2", 0, 10 * (i + 1), 2));
+        }
+        List<TestNode> all = new ArrayList<>(zone1);
+        all.addAll(zone2);
+        MatrixCostCalculation calculation = calculation(all, OptimizationType.LOCATION_ZONE,
+                Map.of("Z1", List.of("Z1"), "Z2", List.of("Z2")));
+        TestAssignment assignment = new TestAssignment(List.of(new TestTrackable("T1", 9), new TestTrackable("T2", 9),
+                new TestTrackable("T3", 9), new TestTrackable("T4", 9)));
+        List<TestPlan> plans = new ArrayList<>(List.of(plan("d-big", "Z2", zone2.subList(0, 3)),
+                plan("d-small", "Z2", zone2.subList(3, 4)), plan("c-big", "Z1", zone1.subList(0, 3)),
+                plan("c-small", "Z1", zone1.subList(3, 4))));
+        assertThat(assignment.assign(plans)).isTrue();   // d-big=T1, d-small=T2, c-big=T3, c-small=T4
+
+        List<TestPlan> result = new TestCapacityBalance(calculation, assignment, insertion(calculation), 4)
+                .apply(plans);
+
+        // Each small plan takes the customer on its way (x or y = 30), which shortens the big plan to 20.
+        assertThat(routes(result)).containsExactly(List.of("d-big", "O", "D0", "D1"),
+                List.of("d-small", "O", "D2", "D3"), List.of("c-big", "O", "C0", "C1"),
+                List.of("c-small", "O", "C2", "C3"));
+        assertThat(result).extracting(plan -> plan.getTrackable().getCode())
+                .containsExactly("T1", "T2", "T3", "T4");
+        PlanInvariants.assertTrackablesAreDistinct(result);
     }
 
     // ---------------------------------------------------------------- helpers

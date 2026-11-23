@@ -31,7 +31,11 @@ import com.github.liliumsoftware.optimization.exception.CancelException;
  * <p><strong>Contract.</strong> {@code apply} must not modify its argument: it returns either a new plan (typically an
  * improved copy) or the argument itself, untouched. Callers rely on this: destroy-repair, for instance, runs the local
  * search over the plan objects of the caller's list when no move was accepted, and the library promises that the
- * caller's plan objects are never modified. Implementations should honour {@link #cancel()} (through
+ * caller's plan objects are never modified. {@code apply} should also be <em>idempotent</em>: applied to a plan it
+ * returned, it returns an equal plan (a search that runs to a local optimum, like the two 2-opt variants, is).
+ * Clarke-Wright relies on it to skip routes a merge did not change (see
+ * {@code AbstractClarkeWrightAlgorithm#needsLocalSearch}, which also restores a run on every route for a local
+ * search that is randomized or time-boxed). Implementations should honour {@link #cancel()} (through
  * {@link #checkCancel()}) and {@link #interrupt()} (returning the best plan found so far) inside their loops; the
  * composite algorithms forward both signals to their local search.
  *

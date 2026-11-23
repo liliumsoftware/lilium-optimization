@@ -24,9 +24,19 @@ import java.util.List;
 
 /**
  * Judges whether a single plan is feasible (capacity, time windows, whatever the domain enforces). The 2-opt local
- * searches and the insertion algorithm consult it for candidate plans; the inter-route algorithms reach it through the
- * local search and insertion they are composed with. {@link #getErrors(List)} turns infeasible plans into user-facing
- * {@link ObjectError}s after the fact.
+ * searches consult it for the reversals they try, and the insertion algorithm for every slot it would use.
+ * {@link #getErrors(List)} turns infeasible plans into user-facing {@link ObjectError}s after the fact.
+ *
+ * <p><strong>Which routes it sees.</strong> The inter-route algorithms hold no checker of their own; they reach it only
+ * through the local search and the insertion algorithm they are composed with. A route built by insertion
+ * (destroy-repair, the balance algorithms, k-medoids, exchange and relocate under {@code
+ * ExchangeRelocateType.INSERTION}) has therefore been judged, slot by slot. A route built by <em>splicing</em> has not:
+ * the {@code SIMPLE} and {@code TWO_OPT} moves of exchange and relocate, a merge, an un-merge and a Clarke-Wright merge
+ * join stop sequences directly and accept the result when the resources can be assigned ({@code TrackableAssignment})
+ * and, where the algorithm compares costs, the cost drops. A 2-opt local search does not close the gap, because it only
+ * judges its own reversals and returns an infeasible input unchanged. A rule that a spliced route must obey (a load
+ * limit, a maximum duration) therefore has to be enforced by the {@code assign} hooks of the {@code
+ * TrackableAssignment} as well, typically by delegating to the same check.
  *
  * <p><strong>Hot path.</strong> {@link #getResult} runs inside the search loops, so it must be cheap. It must also be
  * free of side effects: the library only asks about candidates that could be accepted (2-opt and insertion check

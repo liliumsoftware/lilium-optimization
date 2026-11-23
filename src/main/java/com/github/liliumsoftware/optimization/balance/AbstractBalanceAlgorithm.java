@@ -47,6 +47,11 @@ import java.util.function.ToLongFunction;
  * <p><strong>Thread-safety.</strong> No mutable state beyond the signal flags; one instance may run on independent
  * lists concurrently, and the collaborators must be thread-safe because zone groups run in parallel.
  *
+ * <p><strong>Algorithm.</strong> Greedy descent on an imbalance measure: each step moves one customer, the cheapest
+ * admissible transfer that strictly lowers the measure, until no transfer does. Deterministic and heuristic: the result
+ * is balanced only in the sense that no single transfer improves it, and the total cost usually rises. A step probes up
+ * to n customers, each on copies of the group's plans with one insertion and one resource assignment.
+ *
  * @param <P> the plan type
  * @param <N> the node type
  */

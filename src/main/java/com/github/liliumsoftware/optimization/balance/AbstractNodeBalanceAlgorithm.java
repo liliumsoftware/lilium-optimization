@@ -37,16 +37,15 @@ import java.util.stream.Collectors;
  * <p>Each step looks at the plans from the fewest customers up, as long as the largest plan exceeds them by at least
  * {@code threshold}, and for the first that can receive a customer tries every customer whose zone neighbours the
  * receiving plan's, taken from the plans with at least two customers more than the receiving plan (so every transfer
- * strictly evens the load out and customers never bounce between small plans). The customer is placed at the
- * receiving plan's best position found by the insertion algorithm
- * ({@link AbstractInsertionAlgorithm#getBestInsertionCandidate(List, Nodeable, int...)}), removed from its donor,
- * and the transfer is
- * admissible when the resources can be re-assigned with {@link TrackableAssignment#assignGreedy(List, List)}. Among
- * the admissible transfers the step keeps the one whose plan set is <em>cheapest</em> ({@code min} under
- * {@link #plansComparator()}). Steps repeat until the spread is below the threshold or no admissible transfer is left,
- * which always happens because every transfer strictly evens the counts out, and the best state seen is returned
- * (smallest spread, then cheapest). Balancing still trades cost for evenness; this choice only makes each step the
- * least expensive way to do so.
+ * strictly evens the load out and customers never bounce between small plans). The customer is placed at the receiving
+ * plan's best position found by the insertion algorithm
+ * ({@link AbstractInsertionAlgorithm#getBestInsertionCandidate(List, Nodeable, int...)}), removed from its donor, and
+ * the transfer is admissible when the resources can be re-assigned with
+ * {@link TrackableAssignment#assignGreedy(List, List)}. Among the admissible transfers the step keeps the one whose
+ * plan set is <em>cheapest</em> ({@code min} under {@link #plansComparator()}). Steps repeat until the spread is below
+ * the threshold or no admissible transfer is left, which always happens because every transfer strictly evens the
+ * counts out, and the best state seen is returned (smallest spread, then cheapest). Balancing still trades cost for
+ * evenness; this choice only makes each step the least expensive way to do so.
  *
  * <p>Plans are located by position and customers by code, never by {@code equals}. Every candidate is built on
  * copies, so neither the list passed in nor its plans are modified. {@link #cancel()} aborts with a
@@ -127,6 +126,8 @@ public abstract class AbstractNodeBalanceAlgorithm<P extends Planable<P, N, ?>, 
      * One balancing step: the cheapest admissible transfer into the smallest plan that can receive one, or
      * {@code null} when the spread is already below the threshold or no transfer is possible.
      */
+    // null is this private step's "no admissible transfer" answer, distinct from any plan list
+    @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")
     private List<P> transfer(List<P> otherPlans, List<P> plans) {
         int maxCount = plans.stream().mapToInt(Planable::getCustomerCount).max().orElse(0);
         for (int minIndex : ascendingPositions(plans, Planable::getCustomerCount)) {
@@ -150,7 +151,7 @@ public abstract class AbstractNodeBalanceAlgorithm<P extends Planable<P, N, ?>, 
                 C bestInsertionCandidate = insertionAlgorithm.getBestInsertionCandidate(receiver, nodePlan.getKey());
                 int donor = indexOfInstance(donors, nodePlan.getValue());
                 if (bestInsertionCandidate != null && donor >= 0) {
-                    List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+                    List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
                     tempPlans.set(minIndex, bestInsertionCandidate.getCandidatePlan());
                     P tempDonor = tempPlans.get(donorIndexes.get(donor));
                     tempDonor.getNodes().remove(indexOfCode(tempDonor.getNodes(), nodePlan.getKey().getCode()));

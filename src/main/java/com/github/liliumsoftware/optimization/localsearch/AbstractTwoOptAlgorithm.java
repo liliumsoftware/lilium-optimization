@@ -46,6 +46,13 @@ import java.util.List;
  * input). The class holds no mutable state beyond the signal flags, so one instance may improve independent plans
  * concurrently.
  *
+ * <p><strong>Algorithm.</strong> 2-opt (Croes 1958) in its first-improvement form, on a path whose end points are
+ * fixed where the plan has a depot stop there. Because every candidate is recosted in full through the cost calculation
+ * (not by the four changed edges), it is correct for asymmetric matrices and for costs that depend on the plan, at the
+ * price of O(n) per candidate. Deterministic. The result is a local optimum of the reversal neighbourhood under the
+ * feasibility checker (no single feasible reversal lowers the cost), which is in general not the cheapest order. Every
+ * accepted move strictly lowers an integral cost, so the search terminates.
+ *
  * @param <P> the plan type
  * @param <N> the node type
  */
@@ -76,6 +83,7 @@ public abstract class AbstractTwoOptAlgorithm<P
      * @throws ArithmeticException   if a plan's cost does not fit a {@code long}
      * @throws IllegalStateException if the cost matrix is uninitialized or lacks a stop of the plan
      */
+    @Override
     public P apply(P plan) {
         if (!this.supports(plan)) {
             return plan;
