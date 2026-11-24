@@ -17,6 +17,7 @@
 package com.github.liliumsoftware.optimization.feasibility;
 
 import com.github.liliumsoftware.optimization.optimization.ExchangeRelocateType;
+import com.github.liliumsoftware.optimization.support.AlwaysFeasibleChecker;
 import com.github.liliumsoftware.optimization.support.DemandFeasibilityChecker;
 import com.github.liliumsoftware.optimization.support.MatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.MaxCustomersFeasibilityChecker;
@@ -40,17 +41,23 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins a <strong>documented design fact</strong>, not a wish: which inter-route moves consult the
- * {@link FeasibilityChecker}. The splice moves (exchange and relocate under {@link ExchangeRelocateType#SIMPLE} and
- * {@link ExchangeRelocateType#TWO_OPT}) and the merge build their candidate themselves and are gated by the resource
- * assignment and the cost comparison only; they hold no checker and never ask one. Only
- * {@link ExchangeRelocateType#INSERTION} goes through the insertion algorithm, which asks its checker for every
- * placement. A domain rule that must hold after these moves therefore belongs in the {@code TrackableAssignment}
- * hooks (or the consumer picks {@code INSERTION}).
+ * Pins the <strong>documented contract</strong> of the route feasibility gate on the splice moves. Exchange and
+ * relocate under {@link ExchangeRelocateType#SIMPLE} and {@link ExchangeRelocateType#TWO_OPT}, and the merge, build
+ * their candidate themselves and hold no checker of their own:
+ * <ul>
+ *   <li><em>By default</em> their gate ({@code isRouteFeasible}) accepts every route, the behaviour of versions before
+ *       3.2.0: they are gated by the resource assignment and the cost comparison only, a checker composed into them
+ *       (through the insertion algorithm) is never asked about a spliced route, and a move the checker would veto is
+ *       accepted. A rule that must hold after these moves then belongs in the {@code TrackableAssignment} hooks (or
+ *       the consumer picks {@link ExchangeRelocateType#INSERTION}, whose insertion asks its checker per
+ *       placement).</li>
+ *   <li><em>With the checker wired into the gate</em> (the fixtures' {@code withRouteFeasibility}, a consumer's
+ *       override of {@code isRouteFeasible}) the same moves are refused, and the gate is asked.</li>
+ * </ul>
  *
- * <p>Every test here shows a move that the checker would veto and that is accepted nevertheless. If one of them starts
- * failing because the move is now refused, the behaviour has changed on purpose or by accident: update the
- * {@link FeasibilityChecker} Javadoc and the README together with this class.
+ * <p>If one of the default tests starts failing because the move is now refused, or one of the wired tests because it
+ * is accepted, the behaviour has changed on purpose or by accident: update the {@link FeasibilityChecker} Javadoc and
+ * the README together with this class.
  */
 class FeasibilityCheckerDocumentedScopeTest {
 
@@ -236,6 +243,83 @@ class FeasibilityCheckerDocumentedScopeTest {
 
         assertThat(result).isEqualTo(snapshot);
         assertThat(checker.asked).isZero();
+    }
+
+    // ---------------------------------------------------------------- the gate wired
+
+    @ParameterizedTest
+    @EnumSource(value = ExchangeRelocateType.class, names = {"SIMPLE", "TWO_OPT"})
+    void wiredGateRefusesTheSpliceRelocateTheDefaultAccepts(ExchangeRelocateType type) {
+        // The instance of documentedBehaviourSpliceRelocateNeverAsksTheFeasibilityChecker: every relocation leaves a
+        // plan with three customers, which the gate now refuses, so the plans stay as they are (250).
+        TestNode a = TestNode.customer("A", 0, 10);
+        TestNode b = TestNode.customer("B", 0, 20);
+        TestNode c = TestNode.customer("C", 100, 0);
+        TestNode d = TestNode.customer("D", 0, 30);
+        MatrixCostCalculation calculation = new MatrixCostCalculation();
+        calculation.initializeCostMatrix(List.of(ORIGIN, a, b, c, d));
+        AskCountingChecker checker = new AskCountingChecker(new MaxCustomersFeasibilityChecker(2));
+        TestAssignment assignment = fleet(10);
+        List<TestPlan> plans = assigned(assignment, new TestPlan("P1", List.of(ORIGIN, a, b)),
+                new TestPlan("P2", List.of(ORIGIN, c, d)));
+        List<TestPlan> snapshot = PlanInvariants.deepCopy(plans);
+
+        List<TestPlan> result = new TestRelocate(calculation, assignment, new NoOpLocalSearch(),
+                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), type, 10, 1)
+                .withRouteFeasibility(checker).apply(plans);
+
+        assertThat(checker.asked).as("the gate judged the improving candidates").isPositive();
+        assertThat(result).isEqualTo(snapshot);
+        assertThat(infeasiblePlans(checker.delegate, result)).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExchangeRelocateType.class, names = {"SIMPLE", "TWO_OPT"})
+    void wiredGateRefusesTheSpliceExchangeTheDefaultAccepts(ExchangeRelocateType type) {
+        // The instance of documentedBehaviourSpliceExchangeNeverAsksTheFeasibilityChecker: A against B (150) would
+        // load P2 with 6, so the gate refuses it; the swaps within the limit do not lower the cost (250).
+        TestNode a = TestNode.customer("A", 0, 10, 3);
+        TestNode x = TestNode.customer("X", 100, 0, 1);
+        TestNode y = TestNode.customer("Y", 0, 20, 3);
+        TestNode b = TestNode.customer("B", 100, 10, 1);
+        MatrixCostCalculation calculation = new MatrixCostCalculation();
+        calculation.initializeCostMatrix(List.of(ORIGIN, a, x, y, b));
+        AskCountingChecker checker = new AskCountingChecker(new DemandFeasibilityChecker(5));
+        TestAssignment assignment = fleet(10);
+        List<TestPlan> plans = assigned(assignment, new TestPlan("P1", List.of(ORIGIN, a, x)),
+                new TestPlan("P2", List.of(ORIGIN, y, b)));
+        List<TestPlan> snapshot = PlanInvariants.deepCopy(plans);
+
+        List<TestPlan> result = new TestExchange(calculation, assignment, new NoOpLocalSearch(),
+                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), type, 10, 1, false)
+                .withRouteFeasibility(checker).apply(plans);
+
+        assertThat(checker.asked).isPositive();
+        assertThat(result).isEqualTo(snapshot);
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(250);
+        assertThat(infeasiblePlans(checker.delegate, result)).isZero();
+    }
+
+    @Test
+    void wiredGateRefusesTheMergeTheDefaultAccepts() {
+        // The merge instance with ten-seat vehicles: the default merges into a three-customer route, the wired gate
+        // refuses exactly that route, as the two-seat fleet's assignment did.
+        TestNode a = TestNode.customer("A", 0, 10);
+        TestNode b = TestNode.customer("B", 0, 20);
+        TestNode d = TestNode.customer("D", 0, 30);
+        MatrixCostCalculation calculation = new MatrixCostCalculation();
+        calculation.initializeCostMatrix(List.of(ORIGIN, a, b, d));
+        AskCountingChecker checker = new AskCountingChecker(new MaxCustomersFeasibilityChecker(2));
+        TestAssignment roomy = fleet(10);
+        List<TestPlan> plans = assigned(roomy, new TestPlan("P1", List.of(ORIGIN, a, b)),
+                new TestPlan("P2", List.of(ORIGIN, d)));
+        List<TestPlan> snapshot = PlanInvariants.deepCopy(plans);
+
+        List<TestPlan> result = new TestMerge(calculation, roomy, new NoOpLocalSearch()).withRouteFeasibility(checker)
+                .apply(plans);
+
+        assertThat(checker.asked).isPositive();
+        assertThat(result).isEqualTo(snapshot);
     }
 
     /**

@@ -41,8 +41,9 @@ import java.util.stream.Collectors;
 /**
  * Large-neighbourhood "destroy and repair": removes a chain of customers from one plan, re-inserts them into the other
  * plans with the configured insertion algorithm (cheapest or regret insertion, as that algorithm is configured) and
- * keeps the result only if every customer found a place, the resources can still be assigned and the total cost
- * strictly drops. It escapes local optima that single moves such as exchange and relocate get stuck in.
+ * keeps the result only if every customer found a place, the resources can still be assigned, the total cost strictly
+ * drops and the route feasibility gate {@link #isRouteFeasible} accepts every route the move changed. It escapes local
+ * optima that single moves such as exchange and relocate get stuck in.
  *
  * <p><strong>Moves.</strong> A chain is {@code [start, end)} of one plan, at most {@code destroyRepairChain} stops
  * long, starting and ending at a customer ({@link #supports(Planable, int, int)}). The source plan is taken out of the
@@ -83,7 +84,9 @@ import java.util.stream.Collectors;
  * no worsening move is ever accepted, so it ends in a local optimum of its own neighbourhood, not in a global one. A
  * pass probes up to n·{@code destroyRepairChain} chains for n customers; each probe copies all plans (O(n)), re-inserts
  * up to {@code destroyRepairChain} customers and runs one resource assignment. The repaired routes are judged by the
- * insertion algorithm's feasibility checker and by the assignment.
+ * insertion algorithm's feasibility checker and by the assignment; an otherwise accepted move is also put to
+ * {@link #isRouteFeasible} for the route that lost the chain, the routes the repair changed and any route the
+ * re-assignment moved to another unit.
  *
  * @param <P> the plan type
  * @param <N> the node type
@@ -228,7 +231,7 @@ public abstract class AbstractDestroyRepairAlgorithm<P
 
                                 List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
                                 if (destroyAndRepair(otherPlans, tempPlans, i, j, k + 1) && compare(tempPlans,
-                                        bestPlans)) {
+                                        bestPlans) && changedRoutesFeasible(plans, tempPlans, i)) {
                                     bestPlans = tempPlans;
                                     if (log.isDebugEnabled()) {
                                         log.debug(getMessage(plan));
@@ -317,7 +320,8 @@ public abstract class AbstractDestroyRepairAlgorithm<P
                 }
 
                 List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
-                if (destroyAndRepair(otherPlans, tempPlans, index, j, k + 1) && compare(tempPlans, bestPlans)) {
+                if (destroyAndRepair(otherPlans, tempPlans, index, j, k + 1) && compare(tempPlans, bestPlans)
+                        && changedRoutesFeasible(plans, tempPlans, index)) {
                     bestPlans = tempPlans;
                 }
             }
@@ -363,6 +367,39 @@ public abstract class AbstractDestroyRepairAlgorithm<P
             plans.add(index, plan);
         }
         return insertedNodes.size() == removedNodes.size() && trackableAssignment.assign(otherPlans, plans);
+    }
+
+    /**
+     * The gate of one repaired candidate: {@link #isRouteFeasible} for every route of {@code tempPlans} that differs
+     * from its counterpart in {@code plans}; the destroyed plan at {@code index} is missing from the candidate when it
+     * was emptied.
+     */
+    private boolean changedRoutesFeasible(List<P> plans, List<P> tempPlans, int index) {
+        return areChangedRoutesFeasible(plans, tempPlans, tempPlans.size() < plans.size() ? index : -1,
+                this::isRouteFeasible);
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route a destroy-and-repair move created or changed, may be
+     * accepted. Asked for every route of a repaired candidate whose stops or resource differ from before the move
+     * (the route that lost the chain, unless it was emptied and removed, every route the insertion extended, and any
+     * route the resource re-assignment moved to another unit), and only once the candidate has been fully repaired,
+     * assigned and judged an improvement by {@link #compare}; a refusal discards the candidate like a failed repair.
+     * Never asked for an unchanged route. The insertion algorithm's own checker still judges every placement; this
+     * gate additionally sees the shortened source route and the resources. Routes the local search changes at the
+     * end of a pass are that local search's responsibility.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule on every route the move touches (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). Zone groups run in parallel, so
+     * it must be thread-safe, and it must not modify {@code plan}.
+     *
+     * @param plan a route of the candidate, a copy owned by the move
+     * @return {@code true} to accept the route, {@code false} to reject the candidate
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
     }
 
     /**

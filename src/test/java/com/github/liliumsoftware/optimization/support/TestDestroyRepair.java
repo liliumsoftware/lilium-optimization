@@ -18,6 +18,7 @@ package com.github.liliumsoftware.optimization.support;
 
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.insertion.AbstractInsertionAlgorithm;
 import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 import com.github.liliumsoftware.optimization.optimization.AbstractDestroyRepairAlgorithm;
@@ -30,6 +31,8 @@ import java.util.Map;
  * stops the heuristic considers worst-placed without going through a full pass.
  */
 public final class TestDestroyRepair extends AbstractDestroyRepairAlgorithm<TestPlan, TestNode> {
+
+    private FeasibilityChecker<TestPlan> routeFeasibility;
 
     public TestDestroyRepair(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
@@ -46,6 +49,23 @@ public final class TestDestroyRepair extends AbstractDestroyRepairAlgorithm<Test
 
     public boolean supportsSegment(TestPlan plan, int start, int end) {
         return supports(plan, start, end);
+    }
+
+    // ------------------------------------------------------------------ route feasibility gate
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}), the way a consumer enforces
+     * a route rule the resource assignment does not capture; without it the gate keeps the template's default, which
+     * accepts every route.
+     */
+    public TestDestroyRepair withRouteFeasibility(FeasibilityChecker<TestPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
 }

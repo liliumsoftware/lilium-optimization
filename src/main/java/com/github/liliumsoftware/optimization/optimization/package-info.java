@@ -30,8 +30,9 @@
  * {@link com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm} and an
  * {@link com.github.liliumsoftware.optimization.insertion.AbstractInsertionAlgorithm}.
  *
- * <p>Every move is built on deep copies of the whole plan list and accepted only when the resources can be assigned
- * and the summed cost strictly drops; the list passed in is mutated by replacing its elements, never the caller's plan
+ * <p>Every move is built on deep copies of the whole plan list and accepted only when the resources can be assigned,
+ * the summed cost strictly drops and the template's {@code isRouteFeasible} gate (by default: accept) accepts every
+ * route the move changed; the list passed in is mutated by replacing its elements, never the caller's plan
  * objects. The {@code apply(List, int)} entry points split the plans into independent zone groups and run them through
  * {@link com.github.liliumsoftware.optimization.split.ZoneGroups}. {@code cancel()} aborts, {@code interrupt()}
  * returns the moves accepted so far.

@@ -27,7 +27,9 @@
  * </ul>
  * The un-merges are driven by the zone policy
  * ({@link com.github.liliumsoftware.optimization.OptimizationType}) and accept a move whenever the resources can be
- * assigned, without a cost check. All three build every candidate on deep copies, run the touched plans through a
+ * assigned, without a cost check. Before accepting a candidate, all three ask their {@code isRouteFeasible} gate
+ * (default: accept) about every route it changed. All three build every candidate on deep copies, run the touched
+ * plans through a
  * {@link com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm}, replace the contents of the list
  * passed in when a move is accepted (never the caller's plan objects), and terminate because every accepted move
  * reduces the number of plans or of plan zones. {@code cancel()} aborts, {@code interrupt()} returns the moves

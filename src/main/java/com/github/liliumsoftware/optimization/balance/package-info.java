@@ -24,7 +24,8 @@
  * Both extend {@link AbstractBalanceAlgorithm}, which runs independent zone groups through
  * {@link com.github.liliumsoftware.optimization.split.ZoneGroups}. A balancing step moves one customer, placed by an
  * {@link com.github.liliumsoftware.optimization.insertion.AbstractInsertionAlgorithm} into the receiving plan, from a
- * zone-neighbouring donor, re-assigns the resources and keeps the cheapest admissible transfer; every step strictly
+ * zone-neighbouring donor, re-assigns the resources and keeps the cheapest admissible transfer whose changed routes the
+ * {@code isRouteFeasible} gate (by default: accept) accepts; every step strictly
  * improves evenness, so balancing terminates. A donor always keeps at least one customer, so balancing never empties a
  * plan. Balancing works on copies and returns a new list: neither the list
  * passed in nor its plans are modified. {@code cancel()} aborts, {@code interrupt()} returns the best state seen so

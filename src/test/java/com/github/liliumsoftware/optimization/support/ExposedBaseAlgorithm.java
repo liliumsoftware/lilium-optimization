@@ -19,9 +19,12 @@ package com.github.liliumsoftware.optimization.support;
 import com.github.liliumsoftware.optimization.BaseAlgorithm;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * Exposes {@link BaseAlgorithm}'s {@code protected} multiset equality helper for direct testing.
+ * Exposes {@link BaseAlgorithm}'s {@code protected} helpers (multiset equality, the changed-route gate) for direct
+ * testing.
  */
 public final class ExposedBaseAlgorithm extends BaseAlgorithm {
 
@@ -31,6 +34,11 @@ public final class ExposedBaseAlgorithm extends BaseAlgorithm {
 
     public void triggerCheckCancel() {
         checkCancel();
+    }
+
+    public static boolean changedRoutesFeasible(List<TestPlan> before, List<TestPlan> after, int removedIndex,
+            Predicate<TestPlan> gate) {
+        return areChangedRoutesFeasible(before, after, removedIndex, gate);
     }
 
 }

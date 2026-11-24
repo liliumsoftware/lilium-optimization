@@ -44,6 +44,12 @@ import java.util.function.ToLongFunction;
  * input order against the current plans of the other groups. No resource is booked twice and the result does not
  * depend on thread timing. Balancing never modifies the list passed in or its plan objects; it returns a new list.
  *
+ * <p><strong>Route feasibility.</strong> The receiving route is built by the insertion algorithm, whose
+ * {@code FeasibilityChecker} judges the placement; the donor route that gave up the customer is not seen by it. Every
+ * step therefore also asks {@link #isRouteFeasible} for each route of the transfer it is about to make whose stops or
+ * resource changed (the receiver, the donor, and any route the re-assignment moved to another unit): the cheapest
+ * admissible transfer the gate accepts is made. The default gate accepts every route.
+ *
  * <p><strong>Thread-safety.</strong> No mutable state beyond the signal flags; one instance may run on independent
  * lists concurrently, and the collaborators must be thread-safe because zone groups run in parallel.
  *
@@ -148,6 +154,51 @@ public abstract class AbstractBalanceAlgorithm<P
                 .filter(node -> costCalculation.isNeighbor(minPlan.getZone(), node.getZone()))
                 .forEach(node -> planNodes.put(node, plan)));
         return planNodes;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route a balancing transfer created or changed, may be
+     * accepted. Asked for every route of a transfer whose stops or resource differ from before it (the receiving
+     * route, the donor route after the removal, and any route the resource re-assignment moved to another unit), and
+     * only for the transfer a step is about to make: the admissible transfers are ranked by
+     * {@link #plansComparator()} and the gate is asked for the cheapest, then, if it refuses, for the next one, so a
+     * refused transfer is skipped like an inadmissible one. Never asked for an unchanged route.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule on the donor route as well (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). Zone groups run in parallel, so
+     * it must be thread-safe, and it must not modify {@code plan}.
+     *
+     * @param plan a route of the transfer, a copy owned by the step
+     * @return {@code true} to accept the route, {@code false} to reject the transfer
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
+    }
+
+    /**
+     * The transfer a balancing step makes: the minimum of {@code candidates} under {@link #plansComparator()} (the
+     * first of equal ones) whose changed routes {@link #isRouteFeasible} accepts, trying the next minimum after a
+     * refusal; {@code null} when there is none. With a gate that accepts everything this is exactly the minimum, and
+     * the gate is asked only for the transfer that is made.
+     *
+     * @param plans      the group before the step; every candidate keeps its plans at the same positions
+     * @param candidates the admissible transfers; not modified
+     * @return the chosen candidate, or {@code null}
+     */
+    // null is this package-private step's "no transfer" answer, distinct from any plan list
+    @SuppressWarnings("PMD.ReturnEmptyCollectionRatherThanNull")
+    List<P> cheapestFeasible(List<P> plans, List<List<P>> candidates) {
+        List<List<P>> remaining = new ArrayList<>(candidates);
+        while (!remaining.isEmpty()) {
+            List<P> cheapest = remaining.stream().min(plansComparator()).orElseThrow(IllegalStateException::new);
+            if (areChangedRoutesFeasible(plans, cheapest, -1, this::isRouteFeasible)) {
+                return cheapest;
+            }
+            remaining.removeIf(candidate -> candidate == cheapest);
+        }
+        return null;
     }
 
     /**
