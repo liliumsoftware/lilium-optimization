@@ -30,3 +30,42 @@ jobs:
           name: jacoco-report-jdk${{ matrix.java }}
           path: target/site/jacoco
           if-no-files-found: ignore
+
+  analysis:
+    runs-on: ubuntu-latest
+    name: static analysis, Error Prone, benchmarks compile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: SpotBugs, PMD and copy-paste detection
+        run: ./mvnw -B -ntp verify -Panalysis -DskipTests
+      - name: Error Prone (main and test sources)
+        run: ./mvnw -B -ntp clean test-compile -Perrorprone
+      # The JMH sources are outside the normal build; compiling them here keeps them from rotting.
+      - name: Compile the benchmarks
+        run: ./mvnw -B -ntp clean test-compile -Pbenchmark
+
+  api-compat:
+    runs-on: ubuntu-latest
+    name: API compatibility with the last release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      # The artifact is not published, so the baseline release is built from its tag and installed locally.
+      - name: Install the baseline release
+        run: |
+          baseline=$(./mvnw -q help:evaluate -Dexpression=api.baseline.version -DforceStdout)
+          git worktree add ../baseline "v${baseline}"
+          (cd ../baseline && ./mvnw -B -ntp install -DskipTests)
+      - name: Revapi
+        run: ./mvnw -B -ntp verify -Papi-compat -DskipTests

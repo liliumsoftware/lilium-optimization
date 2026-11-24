@@ -159,7 +159,7 @@ public abstract class BaseAlgorithm {
      */
     private record CardinalityHelper<O>(Map<O, Integer> cardinalityA, Map<O, Integer> cardinalityB) {
 
-        public CardinalityHelper(Iterable<? extends O> a, Iterable<? extends O> b) {
+        CardinalityHelper(Iterable<? extends O> a, Iterable<? extends O> b) {
             this(getCardinalityMap(a), getCardinalityMap(b));
         }
 
@@ -171,11 +171,11 @@ public abstract class BaseAlgorithm {
             return count;
         }
 
-        public int freqA(Object obj) {
+        int freqA(Object obj) {
             return getFreq(obj, cardinalityA);
         }
 
-        public int freqB(Object obj) {
+        int freqB(Object obj) {
             return getFreq(obj, cardinalityB);
         }
 

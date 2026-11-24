@@ -23,7 +23,6 @@ import com.github.liliumsoftware.optimization.support.TestRunner;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -58,10 +57,6 @@ class BaseAlgorithmRunnerInterruptBudgetTest {
         assertThat(runner.interrupted()).isFalse();
         assertThat(localSearch.isInterrupted()).isFalse();
 
-        // "more than the budget has elapsed": wait for the clock to tick past the start, whatever its resolution
-        while (!Instant.now().isAfter(runner.startInstant)) {
-            Thread.onSpinWait();
-        }
         runner.interrupt(Duration.ZERO);
         assertThat(runner.interrupted()).isTrue();
         assertThat(localSearch.isInterrupted()).isTrue();
