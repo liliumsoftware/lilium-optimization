@@ -36,7 +36,7 @@ a date-time plan-code generator.
 
 | Package        | Class                                                                                  | Purpose                                                                                                          |
 |----------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|
-| `clarkewright` | `AbstractClarkeWrightAlgorithm`                                                        | Savings-based route construction; λ/β grid evaluated in parallel; per-zone parameters under `LOCATION_ZONE`.     |
+| `clarkewright` | `AbstractClarkeWrightAlgorithm`                                                        | Parallel, directed savings construction; λ/β grid evaluated in parallel; per-zone parameters under `LOCATION_ZONE`. |
 | `clarkewright` | `AbstractPartialClarkeWrightAlgorithm`                                                 | Re-plans freed customers against a restricted part of the fleet to consolidate work.                             |
 | `cluster`      | `AbstractKMedoidsAlgorithm`                                                            | Re-seeds plans around their medoids and re-inserts every other customer; repeats until the medoid set is stable. |
 | `insertion`    | `AbstractInsertionAlgorithm`                                                           | Cheapest or regret insertion (regret summed over all plans) of unrouted customers into existing plans.           |
@@ -62,7 +62,7 @@ a date-time plan-code generator.
 
 |                                   | Minimum | Verified with                          |
 |-----------------------------------|---------|----------------------------------------|
-| Java (runtime and compile target) | **21**  | OpenJDK 25.0.4                         |
+| Java (runtime and compile target) | **21**  | OpenJDK 25 (CI builds on 21 and 25)    |
 | Maven (via the wrapper)           | 3.9.9   | 3.10.1 (bundled wrapper configuration) |
 
 Runtime dependencies: `org.slf4j:slf4j-api` (always), `tools.jackson.core:jackson-databind` 3.x (only if you use the
@@ -145,40 +145,49 @@ Contracts every caller must respect:
   node list of a copy and compare `getCost()` directly, so a cost cached before the mutation corrupts the search.
 - `FeasibilityChecker#getResult` must be free of side effects: it runs on the hot path and the library skips it for
   candidates that cannot win anyway (insertion only checks slots that beat the best one so far).
+- The `FeasibilityChecker` judges the routes that insertion builds and the reversals 2-opt tries. Routes built by
+  *splicing* are not shown to it: the `SIMPLE` and `TWO_OPT` moves of exchange and relocate, merge, un-merge and the
+  Clarke-Wright merges accept a route when its resources can be assigned (and, where costs are compared, the cost
+  drops). A rule every route must obey (a load limit, a maximum duration) therefore belongs in the
+  `TrackableAssignment#assign` hooks as well, typically by delegating to the same check.
 - `LocalSearchAlgorithm#apply` must not modify the plan it is given (return a new plan or the argument itself):
-  destroy-repair passes it the plan objects of your list.
+  destroy-repair passes it the plan objects of your list. It should also be *idempotent* (improving its own result
+  returns an equal plan, as the 2-opt variants are): after a merge Clarke-Wright re-runs it only on the merged route
+  and on routes whose resource changed. Override `needsLocalSearch` to return `true` for a local search that is not.
 - Inter-route algorithms mutate the plan list you pass in; pass a mutable `ArrayList` you own. They build every move on
   copies and commit by replacing list elements, so the plan objects you passed in are not modified.
 - Equality contract. `Planable#equals` may be value-based, code-based or identity-based (entities with
-  framework-managed identity): every search loop terminates on accepted-move progress, never on plan equality, and
-  plans are located by position or identity. Plan codes must be unique within a run (plans with the same code are
-  treated as the same plan). A `Nodeable` copy must be `equals` to its source (by value or by code), because customers
+  framework-managed identity): every search loop terminates on accepted-move progress, never on plan equality. Most
+  steps locate a plan by position or identity; a few still look an element of a list up in that same list with
+  `equals` (`indexOf`, `contains`, `remove` in insertion, exchange/relocate, merge/un-merge and assignment), which
+  works for any of the three as long as two different plans of one run are never equal: plan codes must be unique
+  within a run. A `Nodeable` copy must be `equals` to its source (by value or by code), because customers
   are still matched by `equals` when computing unplanned customers and medoids, and customer codes must be unique:
   batches with two customers sharing a code are rejected with `IllegalArgumentException`. `Trackable#equals` must tell
   units apart by code and index; a resource that was never expanded reports index `0`, the index of the first pool unit.
 - Zones. Under `OptimizationType.LOCATION_ZONE` the neighbours matrix is taken literally: a zone is **not** its own
   neighbour unless its list names it (`Map.of("Z1", List.of("Z1", "Z2"))`). A `null` zone is unrestricted on either
-  side of `isSameZone` / `isNeighbor`; the zone splitter groups two zones if either lists the other.
+  side of `isSameZone` / `isNeighbor`; the zone splitter groups two plans if any of their zones (a plan's own zone
+  and its customers' zones) lists the other. A customer only moves into a plan whose zone lists the customer's zone:
+  insertion checks every customer it places, and the splice moves of exchange and relocate check every stop of the
+  moved segment.
 - Resource order. The list-based `TrackableAssignment` overloads offer each plan the pool sorted by `comparator(plan)`;
   `InfiniteTrackableAssignment` offers every plan the whole fleet, also sorted by `comparator(plan)`, and never
   withdraws a unit.
 - Call `cancel()` to abort (throws `CancelException` inside the loops) or `interrupt()` to stop gracefully. Improvement
   algorithms (local search, exchange/relocate, destroy-repair, merge, balance, k-medoids) return their best result so
   far; construction (Clarke-Wright, insertion) always completes, so an interrupt never leaves customers unplanned. Both
-  may be invoked from another thread.
+  may be invoked from another thread. A Java thread interrupt of the planning thread counts as a cancel too,
+  including while a zone-grouped run (`apply(plans, maxSplitCount)`) waits for its groups on pool threads.
 - Overridden acceptance hooks (`compare…` in assignment, exchange/relocate and destroy-repair) must accept *strict*
-  improvements only. Assignment repair and destroy-repair stop at a cap (100 000 moves / passes, logged at WARN);
-  exchange/relocate restart after every accepted move and have no cap, so a hook that accepts ties can loop forever.
+  improvements only. A hook that accepts ties cannot loop forever, though: assignment repair, exchange/relocate and
+  destroy-repair stop at a cap (100 000 accepted moves or passes, logged at WARN).
+- Cost and resources. If a plan's cost does not depend on the resource it is assigned (the usual case: the cost is
+  the sum of the matrix edges), override `isCostIndependentOfResources()` of the exchange and relocate templates to
+  return `true`: candidates are then judged by cost before the fleet is re-assigned, which skips the expensive
+  assignment for almost every candidate. Leave the default when a slower or dearer vehicle changes the cost.
 
 Cost models can opt into edge-sum evaluation through <code>isEdgeAdditive()</code>. The default is false.
-
-Zone-grouped searches finish their workers before propagating a failure. The callback overload of <code>ZoneGroups.apply</code> signals cancellation to the optimizer.
-
-Use <code>ValidationChecker.getPartition()</code> to read the accepted and rejected nodes from the same validation run.
-
-Clarke-Wright retries savings refused by the fleet after another merge succeeds. Override <code>isRejectedSavingRetried()</code> for a single pass. Override <code>needsLocalSearch</code> when an unchanged resource still needs another search.
-
-Exchange and relocate can compare cost before fleet assignment when the consumer overrides <code>isCostIndependentOfResources()</code>.
 
 ## Package structure
 
@@ -212,36 +221,62 @@ restart after each accepted move and run to a local fixed point, so total time d
 | Algorithm                                          | Per pass                                                                                                                 |
 |----------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
 | `PathCostCalculation#initializeCostMatrix`         | O(n² log n) time; O(n²) space: 4 or 8 bytes per matrix cell plus one ranking reference per cell                          |
-| Clarke-Wright savings                              | O(n² log n) to build and sort savings; each saving finds its two routes in O(1); each merge attempt copies the plan list |
+| Clarke-Wright savings                              | O(n² log n) to build and sort savings; each saving finds its two routes in O(1); each merge attempt copies the plan list and runs one assignment; an accepted merge runs the local search on the routes it changed |
 | Cheapest insertion of one customer                 | O(m · n · c) with a plan copy per probed slot                                                                            |
 | 2-opt (closed/open)                                | O(n²) reversals per pass, each recosted in O(n)                                                                          |
-| Exchange / relocate                                | O(m² · n² · k) candidate moves per pass, each copying all plans; `neighbors` prunes targets                              |
+| Exchange / relocate                                | about n² start pairs in two orientations and up to n² · k candidates per scan (n² · k² with `cross`), each copying all plans and running one assignment (skipped for candidates that do not lower the cost when `isCostIndependentOfResources()` is `true`); `neighbors` prunes targets |
 | Destroy-and-repair                                 | O(n · k) destroyed chains per pass, each repaired by insertion                                                           |
 | Merge                                              | O(m²) candidate fusions per pass                                                                                         |
-| Assignment repair (relocate / exchange / reassign) | O(m²) pairs per pass; repeats until no change                                                                            |
-| `BinPacking#pack`                                  | O(b² · levels) for b boxes                                                                                               |
+| Assignment repair (relocate / exchange / reassign) | relocate and exchange: O(m²) pairs per pass, each probe copying all m plans; reassign: one probe per plan and idle unit; each repeats until no change |
+| `BinPacking#pack`                                  | O(b · rows) for b boxes: a row scans the unplaced boxes until its remaining length cannot take the smallest one          |
 | `BinPacking#getCount`                              | O(log k) packings for an answer of k                                                                                     |
 
 ## Build
 
 ```bash
-./mvnw clean verify              # compile, test, enforcer, JAR + sources + Javadoc JAR
-./mvnw clean verify -Pcoverage   # additionally writes a JaCoCo report to target/site/jacoco
+./mvnw clean verify              # checkstyle, compile, tests, enforcer, JAR + sources + Javadoc JAR
+./mvnw clean verify -Pcoverage   # + JaCoCo report in target/site/jacoco; fails below the coverage minimums
+./mvnw verify -Panalysis         # + SpotBugs, PMD and copy-paste detection; any finding fails the build
+./mvnw clean test-compile -Perrorprone      # compile main and test sources with Error Prone
+./mvnw test -Pmutation           # + PIT mutation testing, report under target/pit-reports (takes several minutes)
+./mvnw verify -Papi-compat -DskipTests      # Revapi: public API against the last release (see below)
+./mvnw verify -Pdependency-check -DskipTests  # OWASP Dependency-Check (needs NVD_API_KEY in the environment)
 ./mvnw javadoc:javadoc           # API docs under target/reports/apidocs
 ./mvnw checkstyle:check          # style check alone (it also runs in every build, in the validate phase)
-./mvnw test -Pmutation           # + PIT mutation testing, report under target/pit-reports (takes several minutes)
 ```
 
-The build enforces Maven ≥ 3.9.9 and JDK ≥ 21, dependency convergence, and complete Javadoc: every `doclint` check
-runs, missing `@param`/`@return`/`@throws` included, and any Javadoc warning fails the build. Javadoc reads the sources
-without running Lombok, so public API members are written out by hand (Lombok only generates loggers and
-`InsertionCandidate`'s `equals`/`hashCode`/`toString`). Every violation of
-`checkstyle.xml` fails the build, for main and test sources alike: the rules are Google's Checkstyle configuration
-adapted to this project (4-space indentation, 120-column lines, imports grouped as third-party, then `java`/`javax`,
-then static, no unused imports, Javadoc required on main sources; in tests only the fixtures' methods may go
-undocumented). The compiler runs with every lint category except annotation processing (`-Xlint:all,-processing`).
+Every build enforces Maven ≥ 3.9.9 and JDK ≥ 21, dependency convergence, an explicit version for every plugin, and
+a ban on logging backends, legacy logging APIs and JUnit 4 outside test scope (a library must not choose its
+consumers' logging). Every violation of `checkstyle.xml` fails the build, for main and test sources alike: the rules
+are Google's Checkstyle configuration adapted to this project (4-space indentation, 120-column lines, imports grouped
+as third-party, then `java`/`javax`, then static, no unused imports, Javadoc with every `@param` and `@return` on main
+sources; in tests only the fixtures' methods may go undocumented). The Javadoc is generated from delomboked sources,
+so members Lombok generates appear in it, and any other `doclint` finding (broken reference, malformed HTML) fails the
+build. The compiler runs with every lint category except annotation processing (`-Xlint:all,-processing`).
 `.editorconfig` carries the matching IntelliJ settings, so reformatting in IntelliJ keeps the build green. Archives are
-reproducible (`project.build.outputTimestamp`).
+reproducible (`project.build.outputTimestamp`). A test JVM that runs longer than 20 minutes is stopped, so a search
+loop that no longer terminates fails the build instead of hanging it.
+
+The opt-in profiles keep the default build fast and its dependency set small; none of their tools reaches the published
+artifact, whose only runtime dependencies are SLF4J and, optionally, Jackson.
+
+| Profile            | Tool                                            | Configuration                                                                                |
+|--------------------|-------------------------------------------------|----------------------------------------------------------------------------------------------|
+| `coverage`         | JaCoCo                                          | minimums in `jacoco.minimum.line` / `jacoco.minimum.branch` (`pom.xml`)                      |
+| `analysis`         | SpotBugs (effort Max, every priority), PMD, CPD | `spotbugs-exclude.xml` and `pmd-ruleset.xml` list each deliberate exception with its reason  |
+| `errorprone`       | Error Prone (forked compiler)                   | checks that contradict a deliberate convention are switched off in the profile, with reasons |
+| `mutation`         | PIT                                             | `-Dpit.threads=N` for more workers                                                           |
+| `api-compat`       | Revapi against `api.baseline.version`           | `revapi.json` holds the justified differences since that release                             |
+| `dependency-check` | OWASP Dependency-Check                          | fails on CVSS ≥ 7; needs an NVD API key in `NVD_API_KEY`                                     |
+| `benchmark`        | JMH                                             | sources in `src/jmh/java` (see Benchmarks)                                                   |
+
+The artifact is not on Maven Central, so the API check needs the baseline release in the local repository once:
+
+```bash
+git worktree add ../lilium-optimization-3.1.0 v3.1.0
+(cd ../lilium-optimization-3.1.0 && ./mvnw install -DskipTests)
+./mvnw verify -Papi-compat -DskipTests
+```
 
 ## Testing
 
@@ -250,9 +285,38 @@ reproducible (`project.build.outputTimestamp`).
 ./mvnw test -Dtest=ClarkeWrightAlgorithmTest
 ```
 
-The suite (JUnit Jupiter 6, AssertJ) checks algorithm behaviour with an independent Manhattan-distance oracle,
-hand-verifiable fixtures, seeded property sweeps, an end-to-end pipeline test and a loopback fake OSRM server. All tests
-are deterministic. Mutation testing with PIT is available as the opt-in `mutation` profile (see Build).
+The suite (JUnit Jupiter 6, AssertJ) is deterministic throughout. It checks algorithm behaviour with oracles that
+are independent of the library: a Manhattan-distance oracle computed from coordinates (`PlanInvariants`), an
+explicit-matrix oracle for asymmetric and non-metric costs, brute-force enumeration on small instances (true optimum
+for ordering, exhaustive neighbourhoods for "this result is a local optimum"), and reference re-implementations where
+an optimisation must not change a result. Around them sit hand-verifiable fixtures with the arithmetic in comments,
+seeded property sweeps, an end-to-end pipeline test and a loopback fake OSRM server. Mutation testing with PIT is
+available as the opt-in `mutation` profile (see Build).
+
+## Benchmarks
+
+JMH benchmarks live in `src/jmh/java`, outside the test suite, and are only compiled by the `benchmark` profile:
+
+```bash
+./mvnw -Pbenchmark test-compile exec:exec@jmh                                  # everything (long)
+./mvnw -Pbenchmark test-compile exec:exec@jmh -Djmh.args="ClarkeWright -p customers=100,500 -prof gc"
+```
+
+They cover the cost matrix (build, route cost, closest-node rank), Clarke-Wright (savings generation and sorting, the
+merge walk alone, the construction with 2-opt) from 10 to 1 000 customers, 2-opt on routes of 10 to 200 stops,
+cheapest and regret insertion, and each inter-route algorithm and the whole pipeline. The instances are seeded
+(`BenchmarkProblems`), so two builds are always measured on identical data; run them on a quiet machine and compare
+like with like (same JDK, same flags), because the absolute numbers depend on the hardware.
+
+`SolutionReport` (same source set) is the companion for solution *quality*: it runs every configuration over a grid of
+seeded instances and prints customers served, routes, independently recomputed cost and a digest of each solution, so
+the output of two builds can be compared with `diff`:
+
+```bash
+./mvnw -q -Pbenchmark test-compile dependency:build-classpath -Dmdep.includeScope=test -Dmdep.outputFile=target/cp.txt
+java -cp "target/classes:target/test-classes:$(cat target/cp.txt)" \
+    com.github.liliumsoftware.optimization.benchmark.SolutionReport 20 20,50,100
+```
 
 ## Maven Wrapper
 
@@ -306,7 +370,8 @@ credentials) that this project does not ship.
 
 Semantic Versioning (`MAJOR.MINOR.PATCH`): a new backward-compatible capability bumps MINOR, a backward-compatible fix
 bumps PATCH, a breaking public API change bumps MAJOR. Tags are `vX.Y.Z`. The latest release is `3.1.0`; development
-continues on `develop` as `3.2.0-SNAPSHOT`.
+continues on `develop` as `3.2.0-SNAPSHOT` (new protected hooks and public methods).
+lists what changes between releases, behaviour changes first.
 
 ## Thread-safety
 
@@ -320,8 +385,8 @@ Every class in the library is safe to share between threads. The guarantees, by 
 | `AbstractPartialClarkeWrightAlgorithm`                                                                                       | Its restricted resource pool is per call and is handed explicitly to the parallel λ/β sweep workers; concurrent `apply` calls on one instance cannot see each other's pool.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `PathCostCalculation`                                                                                                        | The matrix and the ranking are built privately and published together as one immutable snapshot through a single volatile reference. `initializeCostMatrix` may run at any time while other threads query; a single query (one edge cost, one ranking) sees the complete old state or the complete new one, never a mix. A query that reads several edges (`calculateCost(plan)`, `getMedoid`, `calculateMedoidToOthersCost`) reads the snapshot per edge, so re-initializing while it runs may mix both matrices or fail on a code the new matrix lacks: do not re-initialize while algorithms are using the calculation. |
 | `TrackableAssignment`                                                                                                        | Each `assign…` call copies the pool into a private working list; the pool reference is volatile and the second-dispatch mutators are synchronized. `getTrackables()` is unmodifiable. Zone groups run against one fleet through `ZoneGroups`: first in parallel, each group limited to the units its own plans hold, then one after the other in input order with access to the idle units, so no unit is ever booked twice and the result does not depend on thread timing.                                                                                                                                               |
-| `ValidationChecker`, `AbstractBigNodeSplitAlgorithm`                                                                         | Stateful by design (they publish results through getters). Entry points are synchronized, results are built completely before publication, and the getters return unmodifiable lists / snapshots; `ValidationChecker` publishes its valid and invalid lists together through one volatile reference, and `AbstractBigNodeSplitAlgorithm` records the plans of a call only once the call has completed and never hands out a unit consumed by an earlier call. Use one instance per run when you need several results side by side.                                                                                         |
-| `RoutingProvider`                                                                                                            | One thread-safe `HttpClient` per provider, per-thread coordinate formatter; usable from any thread. `AutoCloseable`; a caller-supplied client is never closed by the provider. Every call is bounded by a request timeout covering the whole exchange, response body included: 30 s by default, any duration you pass, or none with `NO_REQUEST_TIMEOUT`. Response bodies are read into memory without a size limit, so point it only at a routing server you trust.                                                                                                                                                       |
+| `ValidationChecker`, `AbstractBigNodeSplitAlgorithm`                                                                         | Stateful by design (they publish results through getters). Entry points are synchronized, results are built completely before publication, and the getters return unmodifiable lists / snapshots; `ValidationChecker` publishes its valid and invalid lists together through one volatile reference, and `AbstractBigNodeSplitAlgorithm` records the plans of a call only once the call has completed and never hands out a unit consumed by an earlier call. Use one instance per run when you need several results side by side. Read both lists of one validation run together with `ValidationChecker#getPartition()`; the two separate getters can straddle a concurrent `validate`.                                                                                         |
+| `RoutingProvider`                                                                                                            | One thread-safe `HttpClient` per provider, per-thread coordinate formatter; usable from any thread. `AutoCloseable`; a caller-supplied client is never closed by the provider. Every call is bounded by a request timeout covering the whole exchange, response body included: 30 s by default, any duration you pass, or none with `NO_REQUEST_TIMEOUT`. A response body is read into memory up to the response limit (512 MiB by default, configurable, `NO_RESPONSE_LIMIT` for none); a larger answer ends the call with a `RoutingException`. Text quoted from the server in exception messages and logs is truncated.                                                                                                                                                       |
 | GeoJSON model (`Point`, `LngLatAlt`, `Geometry`, `Crs`, …), `InsertionCandidate`, records                                    | Value objects. Records are immutable; `InsertionCandidate` (Lombok `@Data`, final fields) is shallowly immutable — the plans it references are mutable. The GeoJSON beans have setters for Jackson binding: treat them as immutable after construction/deserialization, or confine mutation to one thread.                                                                                                                                                                                                                                                                                                                 |
 
 Your own `Nodeable`/`Planable`/`Trackable` implementations must honour the same rule: the library mutates only the
@@ -329,16 +394,31 @@ copies it creates through `copy()`, so `copy()` must return an independent objec
 
 ## Known limitations
 
-- Heuristics, not exact methods: results are local optima and depend on input order and parameters.
-- `RoutingProvider` targets the OSRM HTTP API response shape; other routing engines need their own client. It reads
-  responses without a size limit; use it with a routing server you trust.
+- Heuristics, not exact methods: every algorithm returns a feasible solution that is at best a local optimum of its
+  own neighbourhood and depends on input order and parameters. Nothing here proves or claims a global optimum.
+- Clarke-Wright is the parallel savings algorithm in its directed form: a saving joins the route that ends at one
+  customer to the route that begins at another and never reverses a route, which is right for asymmetric costs and,
+  on symmetric ones, forgoes the tail-to-tail joins of the undirected textbook version (the local search reorders
+  the merged route instead).
 - Clarke-Wright merges every saving whose routes can still be assigned a resource, including zero and negative savings:
   fewer routes are preferred over cost (λ and β only change the order in which merges are tried). With open routes,
-  routes without an origin stop, λ > 1 or non-metric matrices a merge may therefore raise the total cost.
-- Clarke-Wright with previous plans: a previous plan that holds a resource but can no longer be re-assigned makes every
-  merge attempt fail, so new customers stay on single-stop plans and those the free units cannot take are left out.
-- K-medoids returns the last round's plans; a customer a round could not place is not offered again in later rounds,
-  so the result may serve fewer customers than its input (recover them with `getUnplannedNodes`).
+  routes without an origin stop, λ > 1 or non-metric matrices a merge may therefore raise the total cost. Override
+  `isMergeable` to keep only positive savings.
+- A fleet that cannot serve every customer leaves customers out: Clarke-Wright drops the routes that get no resource
+  (recover them with `getUnplannedNodes`). It retries savings that were refused while every unit was taken, which
+  serves more customers on tight fleets than a single walk, but it is still a greedy packing.
+- Resource assignment is greedy with repair passes, not a maximum matching: it can fail to assign a plan set for
+  which an assignment exists that needs two or more simultaneous hand-overs, and the search then treats that
+  candidate as not servable.
+- Zone-grouped runs (`apply(plans, maxSplitCount)`) trade quality for parallelism: a group is given a second pass
+  with the idle units only when a cheap per-plan test sees that it wanted one, so a grouped run can stop short of
+  what the same optimizer finds on all plans as one group. The result is always valid.
+- K-medoids returns its best round (most customers served, then lowest cost), which may still serve fewer customers
+  than its input (recover them with `getUnplannedNodes`).
+- `RoutingProvider` targets the OSRM HTTP API response shape; other routing engines need their own client. One
+  unroutable pair fails the whole matrix request, and the request URL grows with the number of points (no chunking).
+- Costs are integral `long`s; a fractional provider cell is truncated. Savings are computed in `double`, exact for
+  costs below 2⁵³.
 
 ## Documentation
 
