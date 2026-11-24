@@ -189,6 +189,8 @@ Contracts every caller must respect:
 
 Cost models can opt into edge-sum evaluation through <code>isEdgeAdditive()</code>. The default is false.
 
+Route-changing templates expose <code>isRouteFeasible</code> for stop and resource changes.
+
 ## Package structure
 
 ```

@@ -175,12 +175,13 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
      * {@code j} and {@link TrackableAssignment#assignWithTrackable} gives unit {@code j} to that plan, then the
      * customers of {@code customers} whose code no plan serves are planned with {@link #plan} on the units no plan
      * holds afterwards (unit {@code i} among them). All of this happens on deep copies of {@code plans}. If the
-     * re-planning returns at least one plan, the contents of {@code plans} are replaced by the copies followed by the
-     * new plans and the scan restarts from the first pair; the result is accepted whatever its cost. Otherwise the
-     * attempt is discarded. Each accepted hand-over adds at least one resource-holding plan, so the scan ends once no
-     * pair yields a new plan. When no plan holds a resource (or the fleet has fewer than two units) the hand-over
-     * search leaves {@code plans} unchanged. Plans without a resource are carried along (as copies after an accepted
-     * hand-over); their customers count as covered. Customers the new plans cannot serve stay unplanned.
+     * re-planning returns at least one plan and {@link #isRouteFeasible} accepts the handed-over plan with its new unit
+     * (the new plans have passed it inside {@link #plan}), the contents of {@code plans} are replaced by the copies
+     * followed by the new plans and the scan restarts from the first pair; the result is accepted whatever its cost.
+     * Otherwise the attempt is discarded. Each accepted hand-over adds at least one resource-holding plan, so the scan
+     * ends once no pair yields a new plan. When no plan holds a resource (or the fleet has fewer than two units) the
+     * hand-over search leaves {@code plans} unchanged. Plans without a resource are carried along (as copies after an
+     * accepted hand-over); their customers count as covered. Customers the new plans cannot serve stay unplanned.
      *
      * <p>{@code cancel()} aborts with a {@link com.github.liliumsoftware.optimization.exception.CancelException};
      * {@code interrupt()} stops further hand-overs (and skips the free-unit step when it arrives before it) and returns
@@ -247,7 +248,9 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
                     this.trackables.set(trackables.stream().filter(t -> tempPlans.stream()
                             .noneMatch(p -> t.equals(p.getTrackable()))).collect(Collectors.toList()));
                     List<P> newPlans = plan(origin, getUnplannedNodes(tempPlans, customers));
-                    if (!newPlans.isEmpty()) {
+                    // the handed-over plan keeps its stops but changed its resource: the gate judges it with the new
+                    // one, once the hand-over would otherwise be accepted
+                    if (!newPlans.isEmpty() && isRouteFeasible(plan.get())) {
                         plans.clear();
                         plans.addAll(tempPlans);
                         plans.addAll(newPlans);

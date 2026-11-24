@@ -39,7 +39,8 @@ import java.util.stream.Collectors;
  * shape, a depot stop the merged route would otherwise lose (the second plan's origin, the first plan's destination)
  * is kept. The merged plan goes through the local search, the second plan is removed, and the resources of the
  * shrunken set are re-assigned with {@link TrackableAssignment#assignAndExchange}. The candidate is accepted only if
- * that assignment succeeds and {@link #compare} reports a strict improvement. By default only plans in neighbouring
+ * that assignment succeeds, {@link #compare} reports a strict improvement and {@link #isRouteFeasible} accepts every
+ * route the merge changed. By default only plans in neighbouring
  * zones are merged ({@link #supports(Planable, Planable)}).
  *
  * <p>{@link #apply(List)} scans the unordered plan pairs, tries both orientations of each and restarts from the first
@@ -53,8 +54,9 @@ import java.util.stream.Collectors;
  * followed by first, never a reversed route (the local search may reorder the merged route afterwards). First
  * improvement, deterministic, heuristic. With m plans a scan has m(m − 1) ordered candidates, each a copy of all plans,
  * one local search and one resource assignment, and at most m − 1 merges can be accepted. The merged route is gated by
- * the zone rule and the resource assignment; it is not shown to a {@code FeasibilityChecker} (only the local search may
- * consult one for its own moves), so the {@code assign} hook must reject a merged route the domain cannot serve.
+ * the zone rule, the resource assignment and {@link #isRouteFeasible}; with the default gate, which accepts every
+ * route, it is not shown to a {@code FeasibilityChecker} (only the local search may consult one for its own moves), so
+ * the {@code assign} hook must then reject a merged route the domain cannot serve.
  * The whole plan set must be passed: resources are re-assigned among the plans of the list alone.
  *
  * @param <P> the plan type
@@ -143,9 +145,9 @@ public abstract class AbstractMergeAlgorithm<P
 
     /**
      * Builds the merge of {@code secondPlan} into {@code firstPlan} on copies of the whole list (see the class
-     * description), re-assigns the resources and, if the assignment succeeds and {@link #compare} prefers the
-     * candidate, replaces the contents of {@code plans} with it. Nothing is changed when
-     * {@link #supports(Planable, Planable)} rejects the pair or the candidate is not accepted.
+     * description), re-assigns the resources and, if the assignment succeeds, {@link #compare} prefers the candidate
+     * and {@link #isRouteFeasible} accepts every changed route, replaces the contents of {@code plans} with it. Nothing
+     * is changed when {@link #supports(Planable, Planable)} rejects the pair or the candidate is not accepted.
      *
      * @param plans      the plans being merged
      * @param firstPlan  the element of {@code plans} that absorbs the other
@@ -178,8 +180,11 @@ public abstract class AbstractMergeAlgorithm<P
             }
             tempPlans.set(plans.indexOf(firstPlan), localSearchAlgorithm.apply(tempFirstPlan));
 
+            // remove(Object) takes out the first equal element: record its position for the route gate
+            int removedIndex = tempPlans.indexOf(tempSecondPlan);
             tempPlans.remove(tempSecondPlan);
-            if (trackableAssignment.assignAndExchange(tempPlans) && compare(tempPlans, plans)) {
+            if (trackableAssignment.assignAndExchange(tempPlans) && compare(tempPlans, plans)
+                    && areChangedRoutesFeasible(plans, tempPlans, removedIndex, this::isRouteFeasible)) {
                 plans.clear();
                 plans.addAll(tempPlans);
                 if (log.isDebugEnabled()) {
@@ -189,6 +194,27 @@ public abstract class AbstractMergeAlgorithm<P
             }
         }
         return false;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route a merge created or changed, may be accepted. Asked for
+     * every route of the candidate whose stops or resource differ from before the move (the merged route, and any route
+     * the resource re-assignment moved to another unit), after the local search ran on the touched routes and only once
+     * the candidate has been assigned and judged an improvement by {@link #compare}; a refusal rejects the candidate
+     * like a refused assignment. Never asked for an unchanged route, so a route that was infeasible on input stays as
+     * it is unless a move turns it into a route the gate accepts.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0, which leaves every rule a merged
+     * route must obey to the {@code assign} hook of the {@link TrackableAssignment}. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule the assignment does not capture (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). It must not modify {@code plan}.
+     *
+     * @param plan a route of the candidate, a copy owned by the move
+     * @return {@code true} to accept the route, {@code false} to reject the candidate
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
     }
 
     /**

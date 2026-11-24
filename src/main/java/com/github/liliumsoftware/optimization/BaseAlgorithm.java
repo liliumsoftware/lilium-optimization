@@ -17,18 +17,22 @@
 package com.github.liliumsoftware.optimization;
 
 import com.github.liliumsoftware.optimization.domain.Nodeable;
+import com.github.liliumsoftware.optimization.domain.Planable;
 import com.github.liliumsoftware.optimization.exception.CancelException;
 
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Root of every algorithm template in the library: two independent stop signals, the cancellation check the hot loops
- * call, and two small helpers (duplicate-code rejection and multiset equality).
+ * call, and three small helpers (duplicate-code rejection, multiset equality and the changed-route test behind the
+ * route feasibility gate).
  *
  * <p>The two signals are deliberately different in kind:
  * <ul>
@@ -148,6 +152,62 @@ public abstract class BaseAlgorithm {
         }
         for (final Object obj : helper.cardinalityA.keySet()) {
             if (helper.freqA(obj) != helper.freqB(obj)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The route feasibility gate applied to one candidate move: asks {@code gate} about every route of {@code after}
+     * that is not the <em>same route</em> as its counterpart in {@code before}, and only about those, in list order,
+     * stopping at the first refusal. Two routes are the same when they hold the same resource (by {@code equals}, or
+     * both none) and the same stops in the same order, compared by {@link Nodeable#getCode() code}: a route with new
+     * stops or a different resource may have become infeasible, an identical one cannot have. The route-changing
+     * templates call it with their {@code isRouteFeasible} hook, after the candidate passed the cost comparison and
+     * the resource assignment.
+     *
+     * <p>{@code after} is {@code before} as the move left it, position for position, except that at most one plan may
+     * have been taken out: {@code after.get(k)} corresponds to {@code before.get(k)} for {@code k < removedIndex} and
+     * to {@code before.get(k + 1)} from {@code removedIndex} on. Costs O(stops) per call when the gate accepts.
+     *
+     * @param before       the plans before the move; not modified
+     * @param after        the candidate plans; not modified, handed to {@code gate} one by one
+     * @param removedIndex the position in {@code before} of the plan the move removed, or {@code -1} if it removed none
+     * @param gate         decides whether a changed route may be accepted
+     * @param <P>          the plan type
+     * @return {@code true} if every changed route passed (always when none changed), {@code false} at the first
+     *         refusal
+     * @throws IllegalArgumentException if the sizes of the two lists do not match {@code removedIndex}
+     * @since 3.2.0
+     */
+    protected static <P extends Planable<P, ?, ?>> boolean areChangedRoutesFeasible(List<P> before, List<P> after,
+            int removedIndex, Predicate<? super P> gate) {
+        if (after.size() != before.size() - (removedIndex >= 0 ? 1 : 0)) {
+            throw new IllegalArgumentException("Candidate of " + after.size() + " plans does not match " + before.size()
+                    + " plans with removed index " + removedIndex);
+        }
+        for (int k = 0; k < after.size(); k++) {
+            P route = after.get(k);
+            if (!isSameRoute(before.get(removedIndex >= 0 && k >= removedIndex ? k + 1 : k), route)
+                    && !gate.test(route)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isSameRoute(Planable<?, ?, ?> before, Planable<?, ?, ?> after) {
+        if (!Objects.equals(before.getTrackable(), after.getTrackable())) {
+            return false;
+        }
+        List<? extends Nodeable<?>> beforeNodes = before.getNodes();
+        List<? extends Nodeable<?>> afterNodes = after.getNodes();
+        if (beforeNodes.size() != afterNodes.size()) {
+            return false;
+        }
+        for (int i = 0; i < beforeNodes.size(); i++) {
+            if (!Objects.equals(beforeNodes.get(i).getCode(), afterNodes.get(i).getCode())) {
                 return false;
             }
         }

@@ -42,7 +42,8 @@ import java.util.stream.Collectors;
  * ({@link AbstractInsertionAlgorithm#getBestInsertionCandidate(List, Nodeable, int...)}), removed from its donor, and
  * the transfer is admissible when the resources can be re-assigned with
  * {@link TrackableAssignment#assignGreedy(List, List)}. Among the admissible transfers the step keeps the one whose
- * plan set is <em>cheapest</em> ({@code min} under {@link #plansComparator()}). Steps repeat until the spread is below
+ * plan set is <em>cheapest</em> ({@code min} under {@link #plansComparator()}) among those whose changed routes the
+ * route gate {@link #isRouteFeasible} accepts (by default all). Steps repeat until the spread is below
  * the threshold or no admissible transfer is left, which always happens because every transfer strictly evens the
  * counts out, and the best state seen is returned (smallest spread, then cheapest). Balancing still trades cost for
  * evenness; this choice only makes each step the least expensive way to do so.
@@ -160,11 +161,12 @@ public abstract class AbstractNodeBalanceAlgorithm<P extends Planable<P, N, ?>, 
                     }
                 }
             }
-            if (!candidates.isEmpty()) {
+            List<P> chosen = cheapestFeasible(plans, candidates);
+            if (chosen != null) {
                 if (log.isDebugEnabled()) {
                     log.debug(getMessage(minPlan));
                 }
-                return candidates.stream().min(plansComparator()).orElseThrow(IllegalStateException::new);
+                return chosen;
             }
         }
         return null;

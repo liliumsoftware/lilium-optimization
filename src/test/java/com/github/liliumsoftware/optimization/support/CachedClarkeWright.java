@@ -20,6 +20,7 @@ import com.github.liliumsoftware.optimization.OptimizationType;
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
 import com.github.liliumsoftware.optimization.clarkewright.AbstractClarkeWrightAlgorithm;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ public final class CachedClarkeWright extends AbstractClarkeWrightAlgorithm<Cach
 
     private final TestNode destination;
     private boolean singleWalk;
+    private FeasibilityChecker<CachedCostPlan> routeFeasibility;
 
     public CachedClarkeWright(PathCostCalculation<CachedCostPlan, TestNode, ?> costCalculation,
             TrackableAssignment<CachedCostPlan, ?> trackableAssignment,
@@ -63,6 +65,20 @@ public final class CachedClarkeWright extends AbstractClarkeWrightAlgorithm<Cach
     @Override
     protected boolean isRejectedSavingRetried() {
         return !singleWalk;
+    }
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}); without it the gate accepts
+     * every route.
+     */
+    public CachedClarkeWright withRouteFeasibility(FeasibilityChecker<CachedCostPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(CachedCostPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
     @Override

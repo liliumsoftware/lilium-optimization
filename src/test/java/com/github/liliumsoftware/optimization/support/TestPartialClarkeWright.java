@@ -20,6 +20,7 @@ import com.github.liliumsoftware.optimization.OptimizationType;
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
 import com.github.liliumsoftware.optimization.clarkewright.AbstractPartialClarkeWrightAlgorithm;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 
 import java.util.ArrayList;
@@ -32,6 +33,8 @@ import java.util.List;
  */
 public final class TestPartialClarkeWright
         extends AbstractPartialClarkeWrightAlgorithm<TestPlan, TestNode, TestTrackable> {
+
+    private FeasibilityChecker<TestPlan> routeFeasibility;
 
     private final TestNode destination;
 
@@ -75,6 +78,23 @@ public final class TestPartialClarkeWright
     @Override
     protected TestPlan getNewPlan(TestPlan plan, List<TestNode> nodes) {
         return new TestPlan(plan.getCode(), nodes, plan.getZone());
+    }
+
+    // ------------------------------------------------------------------ route feasibility gate
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}), the way a consumer enforces
+     * a route rule the resource assignment does not capture; without it the gate keeps the template's default, which
+     * accepts every route.
+     */
+    public TestPartialClarkeWright withRouteFeasibility(FeasibilityChecker<TestPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
 }

@@ -21,6 +21,7 @@ import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
 import com.github.liliumsoftware.optimization.clarkewright.AbstractClarkeWrightAlgorithm;
 import com.github.liliumsoftware.optimization.clarkewright.Saving;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 
 import java.util.ArrayList;
@@ -39,6 +40,8 @@ import java.util.List;
  * of inferring them from an end-to-end run.
  */
 public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPlan, TestNode> {
+
+    private FeasibilityChecker<TestPlan> routeFeasibility;
 
     private final TestNode destination;
     private TestPlan.Equality planEquality = TestPlan.Equality.VALUE;
@@ -181,6 +184,23 @@ public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPl
         TestPlan newPlan = new TestPlan(plan.getCode(), nodes, plan.getZone());
         newPlan.setEquality(planEquality);
         return newPlan;
+    }
+
+    // ------------------------------------------------------------------ route feasibility gate
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}), the way a consumer enforces
+     * a route rule the resource assignment does not capture; without it the gate keeps the template's default, which
+     * accepts every route.
+     */
+    public TestClarkeWright withRouteFeasibility(FeasibilityChecker<TestPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
 }

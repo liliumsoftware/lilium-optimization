@@ -36,7 +36,8 @@ import java.util.stream.Collectors;
  * up its customers of the zone that sorts first and receives the other plan's customers of the zone that sorts second
  * (appended in front of its destination, if any), and the other plan the reverse. Both plans then go through the local
  * search, and the move is committed when the resources of the whole list can still be assigned
- * ({@link TrackableAssignment#assign(List)}); there is no cost check.
+ * ({@link TrackableAssignment#assign(List)}) and {@link #isRouteFeasible} accepts both changed routes (and any route
+ * the re-assignment moved to another unit); there is no cost check.
  *
  * <p>A pair qualifies only when both plans cover exactly the same two zones, neither is {@code null} or the default
  * {@code "NoZone"} of {@link Nodeable#getZone()}, and the policy is not {@link OptimizationType#NO_RESTRICTION}.
@@ -168,7 +169,8 @@ public abstract class AbstractDoubleUnMergeAlgorithm<P
     /**
      * Swaps the customers of the two plans so that each keeps one zone (see the class description), on copies of the
      * whole list, and commits the result by replacing the contents of {@code plans} when the resources can still be
-     * assigned. Nothing is changed when {@link #supports(Planable, Planable)} rejects the pair or the assignment fails.
+     * assigned and {@link #isRouteFeasible} accepts every changed route. Nothing is changed when
+     * {@link #supports(Planable, Planable)} rejects the pair, the assignment fails or the gate refuses.
      *
      * @param plans      the plans being separated
      * @param firstPlan  the element of {@code plans} that keeps the zone sorting second
@@ -215,7 +217,8 @@ public abstract class AbstractDoubleUnMergeAlgorithm<P
             tempPlans.set(plans.indexOf(firstPlan), localSearchAlgorithm.apply(tempFirstPlan));
             tempPlans.set(plans.indexOf(secondPlan), localSearchAlgorithm.apply(tempSecondPlan));
 
-            if (trackableAssignment.assign(tempPlans)) {
+            if (trackableAssignment.assign(tempPlans)
+                    && areChangedRoutesFeasible(plans, tempPlans, -1, this::isRouteFeasible)) {
                 plans.clear();
                 plans.addAll(tempPlans);
                 if (log.isDebugEnabled()) {
@@ -225,6 +228,27 @@ public abstract class AbstractDoubleUnMergeAlgorithm<P
             }
         }
         return false;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route an un-merge created or changed, may be accepted. Asked
+     * for every route of the candidate whose stops or resource differ from before the move (both swapping routes, and
+     * any route the resource re-assignment moved to another unit), after the local search ran on the touched routes and
+     * only once the candidate has been assigned; a refusal rejects the candidate like a refused assignment. Never asked
+     * for an unchanged route, so a route that was infeasible on input stays as it is unless a move turns it into a
+     * route the gate accepts.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0, which leaves every rule a swapped
+     * route must obey to the {@code assign} hook of the {@link TrackableAssignment}. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule the assignment does not capture (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). It must not modify {@code plan}.
+     *
+     * @param plan a route of the candidate, a copy owned by the move
+     * @return {@code true} to accept the route, {@code false} to reject the candidate
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
     }
 
     /**

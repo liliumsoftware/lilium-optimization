@@ -44,7 +44,8 @@ import java.util.stream.Collectors;
  * strictly shrinks; so customers never bounce between plans below the floor, a donor may itself drop below the floor
  * when that still reduces the total shortfall, and the loop terminates even when {@link #getCapacity(Planable)} depends
  * on the assigned resource. Among the admissible transfers the step keeps the one whose plan set is <em>cheapest</em>
- * ({@code min} under {@link #plansComparator()}). A donor always keeps at least one customer, as in
+ * ({@code min} under {@link #plansComparator()}) among those whose changed routes the route gate
+ * {@link #isRouteFeasible} accepts (by default all). A donor always keeps at least one customer, as in
  * {@link AbstractNodeBalanceAlgorithm}, so balancing never empties or removes a plan: dissolving a plan concentrates
  * load rather than evening it out, and is left to the merge algorithms. Steps repeat until every plan meets the floor
  * or no admissible transfer exists, and the best state seen is returned (smallest shortfall, then cheapest). Balancing
@@ -162,11 +163,12 @@ public abstract class AbstractCapacityBalanceAlgorithm<P extends Planable<P, N, 
                     }
                 }
             }
-            if (!candidates.isEmpty()) {
+            List<P> chosen = cheapestFeasible(plans, candidates);
+            if (chosen != null) {
                 if (log.isDebugEnabled()) {
                     log.debug(getMessage(minPlan));
                 }
-                return candidates.stream().min(plansComparator()).orElseThrow(IllegalStateException::new);
+                return chosen;
             }
         }
         return null;

@@ -102,6 +102,12 @@ import java.util.stream.Stream;
  * stop the merge pass, because stopping it would leave unmerged plans the fleet cannot cover and their customers would
  * be dropped. Both signals are forwarded to the nested local search.</p>
  *
+ * <p><strong>Route feasibility.</strong> A merge the resource assignment accepts is also put to
+ * {@link #isRouteFeasible}, for the merged route and every route whose resource the merge's re-assignment changed; a
+ * refusal rejects the merge like a refused assignment (it is tried again under {@link #isRejectedSavingRetried()}).
+ * A leftover route of the final assignment pass is put to it with its new resource and dropped when refused, like an
+ * unassignable one. The default accepts every route.</p>
+ *
  * <p><strong>Thread-safety.</strong> The instance holds only immutable configuration, the two {@link BaseAlgorithm}
  * flags and a thread-local carrying the fixed previous plans of the {@link #plan} call running on each thread (handed
  * explicitly to the sweep workers), so {@link #plan} may run concurrently on independent inputs provided the
@@ -721,9 +727,11 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * (stopping it would leave unmerged plans the fleet cannot cover, and their customers would be dropped). A final
      * pass tries to assign a resource to every leftover plan (ordered by {@link #planComparator()}) via
      * {@link TrackableAssignment#assign(List, Planable)} against the plans kept so far plus the fixed previous plans,
-     * and keeps only those that succeed, so unassignable plans are
-     * dropped here ({@link #plan} returns dropped previous plans regardless); every kept plan the local search has not
-     * already improved in its final state is then re-optimized by local search.
+     * and keeps only those that succeed and that {@link #isRouteFeasible} then accepts, so unassignable and rejected
+     * plans are dropped here ({@link #plan} returns dropped previous plans regardless); every kept plan the local
+     * search has not already improved in its final state is then re-optimized by local search. A merge the assignment
+     * accepts is committed only if {@link #isRouteFeasible} accepts the merged plan and every plan whose resource the
+     * re-assignment changed; otherwise it counts as refused by the assignment.
      *
      * @param plans   the plans to merge; its contents are replaced on every accepted merge
      * @param savings the savings in the order to try them; cleared once walked
@@ -779,10 +787,11 @@ public abstract class AbstractClarkeWrightAlgorithm<P
         List<P> finalPlans = plans.stream().filter(p -> p.getTrackable() != null).collect(Collectors.toList());
         for (P plan : plans.stream().filter(p -> p.getTrackable() == null).sorted(planComparator()).toList()) {
             checkCancel();
-            if (assignOne.test(finalPlans, plan)) {
+            // a leftover route takes its resource here, so the gate judges it with that resource
+            if (assignOne.test(finalPlans, plan) && isRouteFeasible(plan)) {
                 finalPlans.add(plan);
             } else {
-                log.trace("Trackable assignment failed");
+                log.trace("Trackable assignment failed or route rejected");
             }
         }
         finalPlans.replaceAll(p -> optimized.containsKey(p) && Objects.equals(optimized.get(p), p.getTrackable())
@@ -815,6 +824,58 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * @since 3.2.0
      */
     protected boolean isRejectedSavingRetried() {
+        return true;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route this construction is about to commit, may be accepted.
+     * It is asked, after the resource assignment succeeded, for the merged route of every merge attempt and for every
+     * other route whose resource that merge's re-assignment changed (stops unchanged, but feasibility may depend on
+     * the resource), and in the final assignment pass for every leftover route that obtained a resource; never for a
+     * route that is unchanged in stops and resource. A refused merge counts as refused by the assignment (it is tried
+     * again under {@link #isRejectedSavingRetried()}); a refused leftover route is dropped like an unassignable one,
+     * so its customers are left out of the result. The partial variant asks it, in addition, for the plan a hand-over
+     * moved to another unit. Routes the local search changes afterwards are that local search's responsibility.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0, which leaves every rule a merged
+     * route must obey to the {@code assign} hooks of the {@link TrackableAssignment}. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule the assignment does not capture (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). Called from the parallel λ/β
+     * workers, so it must be thread-safe, and it must not modify {@code plan}.
+     *
+     * @param plan the route, a copy owned by the merge walk, holding the resource it would keep
+     * @return {@code true} to accept the route, {@code false} to reject the merge or drop the leftover route
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
+    }
+
+    /**
+     * Whether {@link #isRouteFeasible} accepts every route a merge attempt changed: {@code merged}, and each other
+     * resource-holding copy whose resource differs from its source's. {@code copies} lists the copies of
+     * {@code sources} in source order, without the two merged plans and with {@code merged} in the place of one of
+     * them (see {@link PlanMerger}), which is how each copy is matched to its source, as in {@link #carriedOver}.
+     * Copies without a resource take no part in the attempt.
+     */
+    private boolean changedRoutesFeasible(List<P> sources, List<P> copies, P firstPlan, P secondPlan, P merged) {
+        int next = 0;
+        for (P copy : copies) {
+            if (copy == merged) {
+                if (!isRouteFeasible(copy)) {
+                    return false;
+                }
+                continue;
+            }
+            while (sources.get(next) == firstPlan || sources.get(next) == secondPlan) {
+                next++;
+            }
+            P source = sources.get(next++);
+            if (copy.getTrackable() != null && !Objects.equals(source.getTrackable(), copy.getTrackable())
+                    && !isRouteFeasible(copy)) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -887,6 +948,10 @@ public abstract class AbstractClarkeWrightAlgorithm<P
                     .filter(p -> p.getTrackable() != null || p == newPlan).collect(Collectors.toList());
             if (!assignAll.test(mergedPlans)) {
                 log.trace("Merging plans failed");
+                return Attempt.REJECTED;
+            }
+            if (!changedRoutesFeasible(plans, tempPlans, firstPlan, secondPlan, newPlan)) {
+                log.trace("Merged plans rejected by isRouteFeasible");
                 return Attempt.REJECTED;
             }
             Set<P> carriedOver = carriedOver(plans, tempPlans, firstPlan, secondPlan, newPlan, optimized);

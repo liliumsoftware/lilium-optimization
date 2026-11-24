@@ -63,10 +63,11 @@ import java.util.stream.Collectors;
  *
  * <p><strong>Acceptance.</strong> Every candidate copies the whole plan list, applies {@link #doOperation} to the
  * copies, drops the first plan if it was left without customers, and is accepted only if
- * {@link TrackableAssignment#assign(List, List) trackableAssignment.assign(otherPlans, candidate)} succeeds and
+ * {@link TrackableAssignment#assign(List, List) trackableAssignment.assign(otherPlans, candidate)} succeeds,
  * {@link #compare} reports an improvement over the best set accepted so far (with
  * {@link #isCostIndependentOfResources()} the comparison is also made first, and a candidate that fails it is never
- * assigned). When the move is accepted the list
+ * assigned) and {@link #isRouteFeasible} accepts every route whose stops or resource the move changed. When the move
+ * is accepted the list
  * contents are replaced by the accepted copies, every plan is run through the local search, and the scan restarts from
  * the first pair. The touched plans also go through the local search earlier, depending on the
  * {@link ExchangeRelocateType}: before the move is judged ({@code TWO_OPT}), right after it is judged an improvement
@@ -97,10 +98,12 @@ import java.util.stream.Collectors;
  *
  * <p><strong>Feasibility.</strong> A move is gated by the zone rules described above (for the splice types the zone of
  * <em>every</em> moved stop must be a neighbour of the receiving plan's zone, as insertion requires of each customer it
- * places) and by the resource assignment. The {@code FeasibilityChecker} is consulted only where a composed algorithm
- * consults it: by insertion under {@link ExchangeRelocateType#INSERTION} and by a 2-opt local search for its own
- * reversals. A route that {@code SIMPLE} or {@code TWO_OPT} builds by splicing is not shown to the checker, so every
- * rule a spliced route must obey has to be enforced by {@link TrackableAssignment}'s {@code assign} hook as well.
+ * places), by the resource assignment and by the route feasibility gate {@link #isRouteFeasible}, which is asked for
+ * every route of an otherwise accepted candidate whose stops or resource changed (for every
+ * {@link ExchangeRelocateType}, so under {@code INSERTION} also for the route that gave up its segment). Its default
+ * accepts every route: a route that {@code SIMPLE} or {@code TWO_OPT} builds by splicing is then judged by the
+ * assignment alone, as before 3.2.0, while the insertion under {@code INSERTION} and a 2-opt local search still consult
+ * their own {@code FeasibilityChecker}. Override {@link #isRouteFeasible} to enforce a route rule on every move.
  *
  * @param <P> the plan type
  * @param <N> the node type
@@ -268,11 +271,13 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
      * once, at the first admitted combination; when it refuses, the call returns {@code false} without building
      * anything); the first plan is dropped when left without customers (for
      * every type: it needs no resource and its depot-to-depot cost must not count against the move), and the candidate
-     * is accepted when the resources can be assigned against {@code otherPlans} and {@link #compare} prefers it to the
-     * best set accepted so far. Under {@link ExchangeRelocateType#SIMPLE} the two touched plans of an accepted
-     * candidate are then run through the local search. The longest first-side length that yields an accepted
-     * candidate ends the sweep (all its second-side lengths are still tried). If a candidate was accepted, the
-     * contents of {@code plans} are replaced by the best one and every plan is run through the local search.
+     * is accepted when the resources can be assigned against {@code otherPlans}, {@link #compare} prefers it to the
+     * best set accepted so far and {@link #isRouteFeasible} accepts every route whose stops or resource differ from
+     * the route at the same position of {@code plans}. Under {@link ExchangeRelocateType#SIMPLE} the two touched
+     * plans of an accepted candidate are then run through the local search. The longest first-side length that
+     * yields an accepted candidate ends the sweep (all its second-side lengths are still tried). If a candidate was
+     * accepted, the contents of {@code plans} are replaced by the best one and every plan is run through the local
+     * search.
      *
      * @param otherPlans the plans of the other zone groups, honoured by the resource assignment
      * @param plans      the plans being improved; its elements are replaced when a move is accepted
@@ -336,8 +341,11 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
                 }
                 // The resource assignment is by far the most expensive step of a candidate, and most candidates do
                 // not lower the cost: when the cost does not depend on the assignment, they are discarded before it.
+                // The route gate comes last: it is asked only for a candidate that would otherwise be accepted.
                 if ((!costIndependentOfResources || compare(tempPlans, bestPlans))
-                        && trackableAssignment.assign(otherPlans, tempPlans) && compare(tempPlans, bestPlans)) {
+                        && trackableAssignment.assign(otherPlans, tempPlans) && compare(tempPlans, bestPlans)
+                        && areChangedRoutesFeasible(plans, tempPlans, empty ? firstIndex : -1,
+                        this::isRouteFeasible)) {
                     if (type == ExchangeRelocateType.SIMPLE) {
                         int movedSecondIndex = empty && firstIndex < secondIndex ? secondIndex - 1 : secondIndex;
                         tempPlans.set(movedSecondIndex, localSearchAlgorithm.apply(tempPlans.get(movedSecondIndex)));
@@ -438,6 +446,31 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
      */
     protected boolean isCostIndependentOfResources() {
         return false;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route a candidate move created or changed, may be accepted.
+     * Asked for every route of the candidate whose stops or resource differ from the route at the same position
+     * before the move (both touched routes, a route the resource re-assignment moved to another unit, under
+     * {@link ExchangeRelocateType#INSERTION} also the route that gave up its segment), and only once the candidate has
+     * passed {@link #compare} and the resource assignment, so {@code plan} holds the resource it would keep. A refusal
+     * rejects the candidate and the search goes on as for a refused assignment. Under
+     * {@link ExchangeRelocateType#SIMPLE} the gate sees the spliced routes before the local search that follows
+     * acceptance, under {@link ExchangeRelocateType#TWO_OPT} after the local search that precedes judgement; routes the
+     * local search changes are that local search's responsibility. Never asked for an unchanged route, so a route
+     * that was infeasible on input stays as it is unless a move turns it into a route the gate accepts.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule the resource assignment does not capture
+     * (see {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). Zone groups run in
+     * parallel, so it must be thread-safe, and it must not modify {@code plan}.
+     *
+     * @param plan a route of the candidate, a copy owned by the move
+     * @return {@code true} to accept the route, {@code false} to reject the candidate
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
     }
 
     /**
