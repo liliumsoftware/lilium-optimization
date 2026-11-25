@@ -40,6 +40,7 @@ public final class ExplicitMatrixCostCalculation extends PathCostCalculation<Cac
 
     private final Map<String, Integer> rows = new HashMap<>();
     private final long[][] costs;
+    private boolean edgeAdditive;
 
     /**
      * An unrestricted calculation over {@code costs}, initialized with {@code nodes}.
@@ -56,6 +57,21 @@ public final class ExplicitMatrixCostCalculation extends PathCostCalculation<Cac
             rows.put(nodes.get(i).getCode(), i);
         }
         initializeCostMatrix(nodes);
+    }
+
+    /**
+     * Declares the {@link #isEdgeAdditive()} capability, which holds for every {@link CachedCostPlan} whose cached cost
+     * is refreshed through this calculation: its cost is the plain sum of its directed edge cells, whatever the
+     * matrix's asymmetry.
+     */
+    public ExplicitMatrixCostCalculation declareEdgeAdditive() {
+        this.edgeAdditive = true;
+        return this;
+    }
+
+    @Override
+    public boolean isEdgeAdditive() {
+        return edgeAdditive;
     }
 
     /**

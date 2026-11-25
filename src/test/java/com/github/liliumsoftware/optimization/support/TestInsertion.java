@@ -30,6 +30,15 @@ public class TestInsertion extends AbstractInsertionAlgorithm<TestPlan, TestNode
         super(costCalculation, feasibilityChecker, regret);
     }
 
+    /**
+     * The route gate, asked for every candidate that passed the cost test. This fixture keeps the default (the
+     * feasibility checker); a consumer combines it here with route rules its checker does not know.
+     */
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return super.isRouteFeasible(plan);
+    }
+
     @Override
     protected TestInsertionCandidate createEmptyInsertionCandidate(TestPlan originalPlan, TestNode node) {
         return new TestInsertionCandidate(originalPlan, node);

@@ -45,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * between {@code a} and {@code b} is {@code c(a, x) + c(x, b) − c(a, b)} with every edge in its own direction, and
  * with a cached cost the delta is only right if the probed copy was re-costed before {@code getCost()} was read.
  *
+ * <p>The rows that declare {@code isEdgeAdditive()} run the same expectations against the delta evaluation.
+ *
  * <p>The regret test pins that the regret of a customer is the <em>sum</em> of its gaps over all plans, on three plans
  * where the largest single gap would order the batch the other way round.
  */
@@ -119,15 +121,17 @@ class InsertionOracleTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"21, true", "22, false", "23, false"})
-    void theChosenSlotIsTheIndependentSlotBySlotMinimum(long seed, boolean symmetric) {
+    @CsvSource({"21, true, false", "22, false, false", "23, false, false", "24, true, true", "25, false, true"})
+    void theChosenSlotIsTheIndependentSlotBySlotMinimum(long seed, boolean symmetric, boolean edgeAdditive) {
         Random random = new Random(seed);
         for (int trial = 0; trial < 80; trial++) {
             List<TestNode> pool = customers(10);
             List<TestNode> nodes = new ArrayList<>(List.of(ORIGIN, DEPOT));
             nodes.addAll(pool);
             MatrixOracle oracle = MatrixOracle.random(random, nodes, 30, symmetric);
-            ExplicitMatrixCostCalculation calculation = oracle.calculation();
+            // with the capability declared the slots are priced from matrix cells first (delta evaluation)
+            ExplicitMatrixCostCalculation calculation = edgeAdditive ? oracle.calculation().declareEdgeAdditive()
+                    : oracle.calculation();
             List<CachedCostPlan> plans = plans(random, pool, calculation);
             TestNode customer = pool.get(9);
             Expected expected = cheapestSlot(oracle, plans, customer);
@@ -151,16 +155,18 @@ class InsertionOracleTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"31, true", "32, false"})
+    @CsvSource({"31, true, false", "32, false, false", "33, false, true"})
     void aCheapestBatchIsTheSequenceOfIndependentMinimaAndKeepsEveryCachedCostTruthful(long seed,
-            boolean symmetric) {
+            boolean symmetric, boolean edgeAdditive) {
         Random random = new Random(seed);
         for (int trial = 0; trial < 40; trial++) {
             List<TestNode> pool = customers(13);
             List<TestNode> nodes = new ArrayList<>(List.of(ORIGIN, DEPOT));
             nodes.addAll(pool);
             MatrixOracle oracle = MatrixOracle.random(random, nodes, 30, symmetric);
-            ExplicitMatrixCostCalculation calculation = oracle.calculation();
+            // with the capability declared the slots are priced from matrix cells first (delta evaluation)
+            ExplicitMatrixCostCalculation calculation = edgeAdditive ? oracle.calculation().declareEdgeAdditive()
+                    : oracle.calculation();
             List<CachedCostPlan> plans = plans(random, pool, calculation);
             List<TestNode> batch = new ArrayList<>(pool.subList(9, 13));
             Collections.shuffle(batch, random);

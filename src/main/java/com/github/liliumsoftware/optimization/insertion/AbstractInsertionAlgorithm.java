@@ -41,9 +41,9 @@ import java.util.Objects;
  * {@link #createInsertionCandidate(Planable, Planable, Nodeable)}. With the base {@link InsertionCandidate}
  * constructor the delta is {@code candidatePlan.getCost() - originalPlan.getCost()}, so {@link Planable#getCost()}
  * must reflect the plan's current nodes. A plan is only probed when {@link #supports(Planable, Nodeable)} permits the
- * customer, and a slot is only accepted when the resulting plan passes the {@link FeasibilityChecker}; the checker is
- * consulted only for slots whose delta beats the best feasible slot of that plan so far, which gives the same result
- * as checking every slot at a fraction of the cost.
+ * customer, and a slot is only accepted when the resulting plan passes {@link #isRouteFeasible} (by default the
+ * {@link FeasibilityChecker}); the gate is consulted only for slots whose delta beats the best feasible slot of that
+ * plan so far, which gives the same result as checking every slot at a fraction of the cost.
  *
  * <p>The {@code regret} flag selects the insertion policy:
  * <ul>
@@ -80,6 +80,19 @@ import java.util.Objects;
  * and recosts it, so for a plan of length L that is O(L²) and for all plans O(Σ L²); a cheapest batch of b customers
  * repeats that b times, a regret batch about b²/2 times because every round re-evaluates every remaining customer.
  *
+ * <p><strong>Delta evaluation.</strong> When the cost model declares
+ * {@link com.github.liliumsoftware.optimization.calculation.CostCalculation#isEdgeAdditive() isEdgeAdditive()}, every
+ * slot's delta is first computed from three matrix cells, {@code c(u, x) + c(x, v) - c(u, v)} for the customer
+ * {@code x} between the stops {@code u} and {@code v} (O(1), no copy), and a slot is probed as described above only
+ * when that delta beats the best feasible slot of the plan so far (or no feasible slot is known yet): exactly the
+ * slots the full evaluation would hand to the feasibility gate. The candidates, the gate calls and therefore the
+ * result are identical; the slots that could never have been chosen no longer cost a copy and a recost, so a plan of
+ * length L costs O(L) plus one O(L) probe per slot that improves on the best so far. A probed slot's
+ * {@link InsertionCandidate#getDeltaCost()} must equal its edge delta; when it does not (a false declaration, a stale
+ * {@link Planable#getCost()} on a caller's plan, or a candidate type that ranks by another delta) the algorithm throws
+ * {@link IllegalStateException} instead of continuing on inconsistent numbers. A delta that does not fit a
+ * {@code long} makes that slot be probed in full.
+ *
  * @param <P> plan/route type
  * @param <N> node/stop type
  * @param <C> concrete insertion-candidate type produced by this algorithm
@@ -88,6 +101,12 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public abstract class AbstractInsertionAlgorithm<P
         extends Planable<P, N, ?>, N extends Nodeable<N>, C extends InsertionCandidate<P, N>> extends BaseAlgorithm {
+
+    /**
+     * An edge delta that could not be formed without overflow, or that is not formed because the cost model does not
+     * declare the edge-additive capability: the slot is probed in full.
+     */
+    private static final long UNKNOWN = Long.MIN_VALUE;
 
     /**
      * The cost model: recosts each probed copy and supplies the zone neighbourhood for {@link #supports}.
@@ -131,6 +150,8 @@ public abstract class AbstractInsertionAlgorithm<P
      * @throws IndexOutOfBoundsException if an index is out of range of {@code plans}
      * @throws com.github.liliumsoftware.optimization.exception.CancelException if the algorithm is cancelled or the
      *     running thread is interrupted
+     * @throws IllegalStateException if the cost calculation declares the edge-additive capability but a probed slot's
+     *     delta differs from its edge delta (see the class description)
      */
     public boolean insert(List<P> plans, N customer, int... index) {
         C insertionCandidate = getBestInsertionCandidate(plans, customer, index);
@@ -177,6 +198,8 @@ public abstract class AbstractInsertionAlgorithm<P
      * @throws IndexOutOfBoundsException if an index is out of range of {@code plans}
      * @throws com.github.liliumsoftware.optimization.exception.CancelException if the algorithm is cancelled or the
      *     running thread is interrupted
+     * @throws IllegalStateException if the cost calculation declares the edge-additive capability but a probed slot's
+     *     delta differs from its edge delta (see the class description)
      */
     public List<N> insert(List<P> plans, List<N> customers, int... index) {
         requireDistinctCodes(customers);
@@ -280,6 +303,8 @@ public abstract class AbstractInsertionAlgorithm<P
      * @throws IndexOutOfBoundsException if an index is out of range of {@code plans}
      * @throws com.github.liliumsoftware.optimization.exception.CancelException if the algorithm is cancelled or the
      *     running thread is interrupted
+     * @throws IllegalStateException if the cost calculation declares the edge-additive capability but a probed slot's
+     *     delta differs from its edge delta (see the class description)
      */
     public C getBestInsertionCandidate(List<P> plans, N customer, int... index) {
         List<C> planCandidates = getInsertionCandidates(plans, customer, index)
@@ -319,7 +344,15 @@ public abstract class AbstractInsertionAlgorithm<P
         int lastSlot = plan.getDestination() == null ? plan.getCount() : plan.getCount() - 1;
         // The zone gate does not depend on the slot, so it is asked once per plan rather than once per position.
         boolean supported = supports(plan, customer);
+        // Delta evaluation (see the class description): the stops are read once into a random-access list.
+        List<N> stops = supported && costCalculation.isEdgeAdditive() ? new ArrayList<>(plan.getNodes()) : null;
         for (int i = firstSlot; supported && i <= lastSlot; i++) {
+            // With the edge deltas, a slot that cannot beat the best feasible slot so far is never built: the full
+            // evaluation below would discard it before asking the gate, so the result cannot change.
+            long edgeDelta = stops == null ? UNKNOWN : edgeDelta(stops, i, customer);
+            if (edgeDelta != UNKNOWN && bestCandidate != null && edgeDelta >= bestCandidate.getDeltaCost()) {
+                continue;
+            }
             P candidatePlan = plan.copy();
             N node = customer.copy();
             candidatePlan.getNodes().add(i, node);
@@ -328,10 +361,17 @@ public abstract class AbstractInsertionAlgorithm<P
             costCalculation.calculateCost(candidatePlan);
 
             C insertionCandidate = createInsertionCandidate(plan, candidatePlan, node);
+            if (edgeDelta != UNKNOWN && insertionCandidate.getDeltaCost() != edgeDelta) {
+                throw new IllegalStateException("CostCalculation#isEdgeAdditive() is true, but inserting "
+                        + customer.getCode() + " at position " + i + " of plan " + plan.getCode() + " has delta "
+                        + insertionCandidate.getDeltaCost() + " while the edges it adds and removes sum to "
+                        + edgeDelta + ": the cost model breaks the capability it declares, a plan's getCost() is"
+                        + " stale, or the candidate type computes its delta otherwise");
+            }
             // The cost test comes first: the feasibility check is the expensive part of a probe, and a slot that
             // cannot beat the best one so far would be discarded whatever the check says.
             if ((bestCandidate == null || insertionCandidate.getDeltaCost() < bestCandidate.getDeltaCost())
-                    && feasibilityChecker.getResult(insertionCandidate.getCandidatePlan()).isFeasible()) {
+                    && isRouteFeasible(insertionCandidate.getCandidatePlan())) {
                 bestCandidate = insertionCandidate;
             } else {
                 log.trace("Can not create candidate for node {}", customer.getCode());
@@ -339,6 +379,46 @@ public abstract class AbstractInsertionAlgorithm<P
         }
         planCandidates.add(Objects.requireNonNullElseGet(bestCandidate, () -> createEmptyInsertionCandidate(plan,
                 customer)));
+    }
+
+    /**
+     * The cost {@code customer} adds when inserted in front of position {@code slot} of {@code stops}:
+     * {@code c(u, x) + c(x, v) - c(u, v)} for the stops {@code u} before and {@code v} after the slot (a missing
+     * neighbour drops its terms), or {@link #UNKNOWN} when the sum does not fit a {@code long}.
+     */
+    private long edgeDelta(List<N> stops, int slot, N customer) {
+        N before = slot > 0 ? stops.get(slot - 1) : null;
+        N after = slot < stops.size() ? stops.get(slot) : null;
+        try {
+            long delta = 0;
+            if (before != null) {
+                delta = costCalculation.calculateCost(before, customer);
+            }
+            if (after != null) {
+                delta = Math.addExact(delta, costCalculation.calculateCost(customer, after));
+            }
+            if (before != null && after != null) {
+                delta = Math.subtractExact(delta, costCalculation.calculateCost(before, after));
+            }
+            return delta;
+        } catch (ArithmeticException e) {
+            return UNKNOWN;
+        }
+    }
+
+    /**
+     * Whether {@code plan}, a probed copy with the customer inserted whose delta beats the best feasible slot of its
+     * plan so far, may be accepted: the single route-feasibility question of this algorithm. It is asked only for
+     * slots that passed that cost test, never for the caller's plans. The default returns
+     * {@code feasibilityChecker.getResult(plan).isFeasible()}; override it to combine the checker with further rules or
+     * to replace it.
+     *
+     * @param plan the probed candidate plan, as passed to {@link #createInsertionCandidate}
+     * @return {@code true} if the slot may be used
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return feasibilityChecker.getResult(plan).isFeasible();
     }
 
     private void logNotInsertable(N customer) {
@@ -400,7 +480,8 @@ public abstract class AbstractInsertionAlgorithm<P
      * @param originalPlan  the untouched plan from the caller's list
      * @param candidatePlan the probed copy with {@code node} inserted
      * @param node          the inserted copy of the customer
-     * @return the candidate; its candidate plan must not be {@code null}
+     * @return the candidate; its candidate plan must not be {@code null}, and under the edge-additive capability its
+     *     delta must be the edge delta of the slot (see the class description)
      */
     protected abstract C createInsertionCandidate(P originalPlan, P candidatePlan, N node);
 

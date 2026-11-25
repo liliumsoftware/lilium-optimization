@@ -32,6 +32,15 @@ public final class TestTwoOpt extends AbstractTwoOptAlgorithm<TestPlan, TestNode
         super(costCalculation, feasibilityChecker);
     }
 
+    /**
+     * The route gate, asked for every candidate that passed the cost test. This fixture keeps the default (the
+     * feasibility checker); a consumer combines it here with route rules its checker does not know.
+     */
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return super.isRouteFeasible(plan);
+    }
+
     @Override
     protected TestPlan twoOptSwap(TestPlan plan, int i, int j) {
         List<TestNode> swapped = calculateTwoOptSwap(plan, i, j);
