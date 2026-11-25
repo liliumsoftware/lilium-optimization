@@ -47,7 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * which 2-opt does not promise.
  *
  * <p>On an asymmetric matrix a reversal also changes the cost of the reversed stretch itself, so this is where a
- * search that only compared the two edges it cut would accept a worsening move or miss an improving one.
+ * search that only compared the two edges it cut would accept a worsening move or miss an improving one. The last rows
+ * declare {@code isEdgeAdditive()}, so the same oracle also checks the delta evaluation.
  */
 @Timeout(10)
 class TwoOptNeighbourhoodOracleTest {
@@ -112,8 +113,9 @@ class TwoOptNeighbourhoodOracleTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"11, true", "12, false", "13, true", "14, false"})
-    void theResultIsATrueLocalOptimumOfTheSearchesOwnNeighbourhood(long seed, boolean symmetric) {
+    @CsvSource({"11, true, false", "12, false, false", "13, true, false", "14, false, false", "15, true, true",
+        "16, false, true", "17, false, true"})
+    void theResultIsATrueLocalOptimumOfTheSearchesOwnNeighbourhood(long seed, boolean symmetric, boolean edgeAdditive) {
         Random random = new Random(seed);
         int improved = 0;
         for (int trial = 0; trial < 60; trial++) {
@@ -121,7 +123,9 @@ class TwoOptNeighbourhoodOracleTest {
             List<TestNode> nodes = new ArrayList<>(List.of(ORIGIN, DEPOT));
             nodes.addAll(customers);
             MatrixOracle oracle = MatrixOracle.random(random, nodes, 40, symmetric);
-            ExplicitMatrixCostCalculation calculation = oracle.calculation();
+            // with the capability declared the searches cost their candidates by prefix sums (delta evaluation)
+            ExplicitMatrixCostCalculation calculation = edgeAdditive ? oracle.calculation().declareEdgeAdditive()
+                    : oracle.calculation();
             List<TestNode> order = new ArrayList<>(customers);
             Collections.shuffle(order, random);
             List<TestNode> none = List.of();

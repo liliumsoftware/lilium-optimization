@@ -191,6 +191,8 @@ Cost models can opt into edge-sum evaluation through <code>isEdgeAdditive()</cod
 
 Route-changing templates expose <code>isRouteFeasible</code> for stop and resource changes.
 
+Insertion and 2-opt use directed edge deltas when the cost model declares edge additivity.
+
 ## Package structure
 
 ```

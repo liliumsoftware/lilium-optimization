@@ -33,6 +33,15 @@ public final class TestOpenTwoOpt extends AbstractOpenTwoOptAlgorithm<TestPlan, 
         super(costCalculation, feasibilityChecker);
     }
 
+    /**
+     * The route gate, asked for every candidate that passed the cost test. This fixture keeps the default (the
+     * feasibility checker); a consumer combines it here with route rules its checker does not know.
+     */
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return super.isRouteFeasible(plan);
+    }
+
     @Override
     protected TestPlan getPlan(TestPlan plan, List<TestNode> nodes) {
         return plan.withNodes(nodes);
