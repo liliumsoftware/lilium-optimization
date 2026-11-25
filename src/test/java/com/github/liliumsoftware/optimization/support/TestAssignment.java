@@ -21,6 +21,7 @@ import com.github.liliumsoftware.optimization.domain.TrackableCategory;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Concrete {@link TrackableAssignment} with a simple capacity rule: a trackable fits a plan when its capacity
@@ -30,10 +31,17 @@ import java.util.List;
  * <p>The preference order is configurable because it decides whether the greedy first pass strands a plan:
  * smallest-fitting-first (the default) is nearly always optimal, while largest-first strands plans and is what
  * exercises the relocate repair pass.
+ *
+ * <p>{@link #withAugmentingPaths()} and {@link #withExactIdleUnits()} switch on the opt-in hooks
+ * {@code isAugmentingPathRepair} and {@code isExactIdleUnitDetection}; {@link #hookCalls()} counts the calls of both
+ * {@code assign} hooks (thread-safe, so zone-grouped runs can be measured too).
  */
 public final class TestAssignment extends TrackableAssignment<TestPlan, TestTrackable> {
 
     private final Comparator<TestTrackable> comparator;
+    private final AtomicLong hookCalls = new AtomicLong();
+    private volatile boolean augmentingPaths;
+    private volatile boolean exactIdleUnits;
 
     public TestAssignment(List<TestTrackable> trackables) {
         this(trackables, CapacityRules.comparator());
@@ -49,6 +57,39 @@ public final class TestAssignment extends TrackableAssignment<TestPlan, TestTrac
      */
     public static TestAssignment preferringLargest(List<TestTrackable> trackables) {
         return new TestAssignment(trackables, CapacityRules.comparator().reversed());
+    }
+
+    /**
+     * Completes refused assignments by augmenting paths ({@code isAugmentingPathRepair() == true}).
+     */
+    public TestAssignment withAugmentingPaths() {
+        augmentingPaths = true;
+        return this;
+    }
+
+    /**
+     * Detects idle-unit demand exactly ({@code isExactIdleUnitDetection() == true}).
+     */
+    public TestAssignment withExactIdleUnits() {
+        exactIdleUnits = true;
+        return this;
+    }
+
+    /**
+     * The number of calls of both {@code assign} hooks so far, probes on copies included.
+     */
+    public long hookCalls() {
+        return hookCalls.get();
+    }
+
+    @Override
+    protected boolean isAugmentingPathRepair() {
+        return augmentingPaths;
+    }
+
+    @Override
+    protected boolean isExactIdleUnitDetection() {
+        return exactIdleUnits;
     }
 
     // ------------------------------------------------------------------ exposed repair passes
@@ -73,11 +114,13 @@ public final class TestAssignment extends TrackableAssignment<TestPlan, TestTrac
 
     @Override
     protected boolean assign(TestPlan plan, TestTrackable trackable) {
+        hookCalls.incrementAndGet();
         return CapacityRules.assign(plan, trackable);
     }
 
     @Override
     protected boolean assign(TestPlan plan, List<TestTrackable> trackables) {
+        hookCalls.incrementAndGet();
         return CapacityRules.assign(plan, trackables);
     }
 

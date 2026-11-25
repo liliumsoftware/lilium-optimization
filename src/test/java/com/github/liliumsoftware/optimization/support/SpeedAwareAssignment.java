@@ -32,8 +32,23 @@ import java.util.List;
  */
 public final class SpeedAwareAssignment extends TrackableAssignment<TestPlan, TestTrackable> {
 
+    private boolean exactIdleUnits;
+
     public SpeedAwareAssignment(List<TestTrackable> trackables) {
         super(trackables);
+    }
+
+    /**
+     * Detects idle-unit demand exactly ({@code isExactIdleUnitDetection() == true}).
+     */
+    public SpeedAwareAssignment withExactIdleUnits() {
+        exactIdleUnits = true;
+        return this;
+    }
+
+    @Override
+    protected boolean isExactIdleUnitDetection() {
+        return exactIdleUnits;
     }
 
     public void repairExchange(List<TestPlan> plans) {

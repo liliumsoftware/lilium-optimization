@@ -20,7 +20,8 @@
  * <p>{@link com.github.liliumsoftware.optimization.assignment.TrackableAssignment} is the central template: it expands
  * the fleet into indexed units ({@link com.github.liliumsoftware.optimization.domain.Trackable#getCount()}), offers
  * them to plans through the consumer's {@code assign}, {@code comparator} and {@code getCategory} hooks, and repairs
- * the result with relocate, exchange and reassign passes. Two variants change the pool:
+ * the result with relocate, exchange and reassign passes; opt-in hooks complete a refused assignment by an
+ * augmenting-path matching and make the idle-unit test of zone groups exact. Two variants change the pool:
  * {@link com.github.liliumsoftware.optimization.assignment.InfiniteTrackableAssignment} never withdraws a unit (an
  * unlimited fleet), and {@link com.github.liliumsoftware.optimization.assignment.SecondDispatchTrackableAssignment}
  * re-admits returning units for a second run.

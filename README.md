@@ -193,6 +193,8 @@ Route-changing templates expose <code>isRouteFeasible</code> for stop and resour
 
 Insertion and 2-opt use directed edge deltas when the cost model declares edge additivity.
 
+Fleet assignment supports optional augmenting-path matching and exact idle-unit detection.
+
 ## Package structure
 
 ```

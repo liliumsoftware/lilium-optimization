@@ -28,8 +28,32 @@ import java.util.List;
  */
 public final class TestSecondDispatchAssignment extends SecondDispatchTrackableAssignment<TestPlan, TestTrackable> {
 
+    private boolean augmentingPaths;
+    private Comparator<TestTrackable> comparator = CapacityRules.comparator();
+
     public TestSecondDispatchAssignment(List<TestTrackable> trackables) {
         super(trackables);
+    }
+
+    /**
+     * Completes refused assignments by augmenting paths ({@code isAugmentingPathRepair() == true}).
+     */
+    public TestSecondDispatchAssignment withAugmentingPaths() {
+        augmentingPaths = true;
+        return this;
+    }
+
+    /**
+     * Offers the largest unit first, a preference that strands plans in the greedy step.
+     */
+    public TestSecondDispatchAssignment preferringLargest() {
+        comparator = CapacityRules.comparator().reversed();
+        return this;
+    }
+
+    @Override
+    protected boolean isAugmentingPathRepair() {
+        return augmentingPaths;
     }
 
     /**
@@ -52,7 +76,7 @@ public final class TestSecondDispatchAssignment extends SecondDispatchTrackableA
 
     @Override
     protected Comparator<TestTrackable> comparator(TestPlan plan) {
-        return CapacityRules.comparator();
+        return comparator;
     }
 
     @Override
