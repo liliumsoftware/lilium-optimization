@@ -25,10 +25,14 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -41,7 +45,7 @@ import java.util.stream.IntStream;
  * <ul>
  * <li>greedy, no repair: {@link #assign(List)}, {@link #assignGreedy} and {@link #assignWithTrackables(List, List)}
  * assign every plan in list order, withdraw each unit once taken and stop at the first plan that cannot be
- * assigned;</li>
+ * assigned (unless {@link #isAugmentingPathRepair()} completes the assignment);</li>
  * <li>a single plan: {@link #assign(List, Planable)}, {@link #assignWithTrackables(List, Planable, List)} and
  * {@link #assignWithTrackable};</li>
  * <li>greedy plus repair: {@link #assign(List, List)} and {@link #assignAndExchange} run the greedy step and then the
@@ -72,11 +76,12 @@ import java.util.stream.IntStream;
  *
  * <p><strong>Algorithm.</strong> A greedy assignment in plan order (each plan takes the first unit its hook accepts
  * from the pool sorted by {@link #comparator(Planable)}), followed by three first-improvement repair passes: {@link
- * #relocate} (one hand-over at a time), {@link #exchange} and {@link #reassign}. It is deterministic and fast, but it
- * is not a maximum matching: the relocate pass looks one hand-over deep, so it can leave a plan without a unit although
- * an assignment of every plan exists that needs two or more simultaneous hand-overs, and the algorithms built on it
- * then treat that candidate as not servable. For m plans and u units the greedy step costs O(m·u log u); each relocate
- * or exchange probe copies all m plans.
+ * #relocate} (one hand-over at a time), {@link #exchange} and {@link #reassign}. It is deterministic and fast, but by
+ * default it is not a maximum matching: the relocate pass looks one hand-over deep, so it can leave a plan without a
+ * unit although an assignment of every plan exists that needs two or more simultaneous hand-overs, and the algorithms
+ * built on it then treat that candidate as not servable. {@link #isAugmentingPathRepair()} closes that gap: after a
+ * greedy refusal an augmenting-path matching finds an assignment of every plan whenever the pool allows one. For m
+ * plans and u units the greedy step costs O(m·u log u); each relocate or exchange probe copies all m plans.
  *
  * @param <P> the plan type
  * @param <T> the resource type being assigned
@@ -171,7 +176,9 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * Assigns every plan of {@code plans}, in list order, from the current pool: each plan is offered the units not yet
      * taken in this call, sorted by {@link #comparator(Planable)}, through {@link #assign(Planable, List)}, and the
      * unit it takes is withdrawn. Every plan is assigned afresh: the units the plans held before the call and the units
-     * held by plans outside the list are all on offer. No repair pass runs.
+     * held by plans outside the list are all on offer. No repair pass runs; with {@link #isAugmentingPathRepair()} a
+     * refusal is followed by the augmenting-path matching over the pool, and the call succeeds if it assigns every
+     * plan (the plans whose unit changes are then assigned through {@link #assign(Planable, Trackable)}).
      *
      * @param plans the plans to assign; the plans are mutated in place, the list is not modified
      * @return {@code true} if every plan got a unit; {@code false} as soon as one plan cannot be assigned, in which
@@ -179,15 +186,7 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      *         they held before, which an earlier plan may now hold as well)
      */
     public boolean assign(List<P> plans) {
-        List<T> tempTrackables = new ArrayList<>(this.currentTrackables);
-        for (P plan : plans) {
-            tempTrackables.sort(comparator(plan));
-            if (!this.assign(plan, tempTrackables)) {
-                return false;
-            }
-            withdraw(tempTrackables, plan);
-        }
-        return true;
+        return assignInOrder(plans, this.currentTrackables);
     }
 
     /**
@@ -218,7 +217,8 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * <li>greedy: every plan in list order is offered the remaining units sorted by {@link #comparator(Planable)} and
      * the unit it takes is withdrawn; a refusal does not stop the loop. This step mutates the plan objects in
      * place;</li>
-     * <li>if a plan is still without a unit, {@link #relocate} over the pool; if a plan is still
+     * <li>if a plan is still without a unit, {@link #relocate} over the pool (with {@link #isAugmentingPathRepair()},
+     * the augmenting-path matching over the pool instead, which assigns the plan objects in place); if a plan is still
      * without a unit after that, the call returns {@code false} and skips the remaining step;</li>
      * <li>{@link #exchange}, then {@link #reassign(List, List)} over the pool.</li>
      * </ol>
@@ -234,27 +234,18 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      *
      * @param otherPlans the plans whose units are out of reach; not modified
      * @param plans      the plans to assign; must be mutable, its elements may be replaced
-     * @return {@code false} if a plan is still without a unit after relocation, {@code true} otherwise
+     * @return {@code false} if a plan is still without a unit after relocation (or matching), {@code true} otherwise
      * @throws ArithmeticException if the default {@link #compareExchange} sums costs beyond the {@code long} range
      */
     public boolean assign(List<P> otherPlans, List<P> plans) {
         List<T> available = available(otherPlans);
-        List<T> tempTrackables = new ArrayList<>(available);
-        for (P plan : plans) {
-            tempTrackables.sort(comparator(plan));
-            this.assign(plan, tempTrackables);
-            withdraw(tempTrackables, plan);
-        }
-        tempTrackables = available;
-        if (plans.stream().anyMatch(p -> p.getTrackable() == null)) {
-            if (!relocate(plans, tempTrackables)) {
-                noteIdleUnitWanted(otherPlans, plans);
-                return false;
-            }
+        if (!assignAndComplete(plans, available)) {
+            noteIdleUnitWanted(otherPlans, plans, () -> assignAndComplete(copies(plans), withIdleUnits(otherPlans)));
+            return false;
         }
         exchange(plans);
-        reassign(plans, tempTrackables);
-        noteIdleUnitWanted(otherPlans, plans);
+        reassign(plans, available);
+        noteIdleUnitWanted(otherPlans, plans, null);
         return true;
     }
 
@@ -293,22 +284,18 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * @param otherPlans the plans whose units are out of reach; not modified
      * @param plans      the plans to assign; the plans are mutated in place, the list is not modified
      * @return {@code true} if every plan got a unit; {@code false} as soon as one cannot be assigned (earlier plans
-     *         keep their new units, later plans are not touched)
+     *         keep their new units, later plans are not touched); with {@link #isAugmentingPathRepair()} the matching
+     *         decides instead, as for {@link #assign(List)}
      */
     public boolean assignGreedy(List<P> otherPlans, List<P> plans) {
         if (otherPlans.isEmpty() && !(otherPlans instanceof HeldUnitsOnly)) {
             return assign(plans);
         }
-        List<T> tempTrackables = available(otherPlans);
-        for (P plan : plans) {
-            tempTrackables.sort(comparator(plan));
-            if (!this.assign(plan, tempTrackables)) {
-                noteIdleUnitWanted(otherPlans, plans);
-                return false;
-            }
-            withdraw(tempTrackables, plan);
+        if (assignInOrder(plans, available(otherPlans))) {
+            return true;
         }
-        return true;
+        noteIdleUnitWanted(otherPlans, plans, () -> assignInOrder(copies(plans), withIdleUnits(otherPlans)));
+        return false;
     }
 
     /**
@@ -316,13 +303,16 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * of the idle units it was denied. {@link #assign(List, List)} records it when a plan stayed without a resource
      * that an idle unit accepts, or an idle unit of another category would have made an assigned plan cheaper
      * ({@link #compareReassign}); {@link #assignGreedy} records it only on a refusal. The flag is never cleared, and
-     * {@code ZoneGroups} gives only the flagged groups their ordered second pass.
+     * {@code ZoneGroups} gives only the flagged groups (and, with exact detection, the groups
+     * {@link #wantedFreedUnits} reports) their ordered second pass.
      *
-     * <p>The test is a cheap, per-plan heuristic, not a proof: it looks at one plan and one idle unit at a time. A
-     * group stays unflagged although idle units could help it when the help needs a hand-over (an idle unit would let
-     * an assigned plan release the unit an unassigned plan needs), and when the unit it could use was not idle when
-     * the list was made but is freed by another group during the parallel phase. Such a group keeps its phase-1
-     * result, which is valid but may be worse than what a run over all plans as one group would find.
+     * <p>By default the test is a cheap, per-plan heuristic, not a proof: it looks at one plan and one idle unit at a
+     * time. A group stays unflagged although idle units could help it when the help needs a hand-over (an idle unit
+     * would let an assigned plan release the unit an unassigned plan needs), and when the unit it could use was not
+     * idle when the list was made but is freed by another group during the parallel phase. Such a group keeps its
+     * phase-1 result, which is valid but may be worse than what a run over all plans as one group would find. With
+     * {@link #isExactIdleUnitDetection()} a refusal is flagged exactly when the refused assignment succeeds on copies
+     * with the idle units in reach, which closes the first gap; {@link #wantedFreedUnits} covers the second.
      *
      * @param otherPlans a list previously passed as {@code otherPlans}
      * @return the recorded flag for a {@link #withoutIdleUnits} list; {@code false} for any other list
@@ -335,14 +325,103 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
     }
 
     /**
-     * Records on a {@link #withoutIdleUnits} list that its group could have used one of the idle units it was denied.
-     * Probes copies only; once recorded, later calls return at once.
+     * Whether a group assigned against {@code otherPlans}, a list made by {@link #withoutIdleUnits}, may profit from a
+     * unit another group has freed since: {@link #isExactIdleUnitDetection()} holds, an assignment against the list was
+     * refused ({@link #assign(List, List)} or {@link #assignGreedy} returned {@code false}), and a unit that the plans
+     * of {@code otherPlans} held when the list was made is now held by no plan of {@code plans} while still in the
+     * current pool. Such a unit was out of the group's reach and was not idle when the list was made, so
+     * {@link #wantedIdleUnits} cannot have seen it. {@code ZoneGroups} gives such a group its ordered second pass too.
+     *
+     * @param otherPlans a list previously passed as {@code otherPlans}
+     * @param plans      the complete current plan set, whose units count as taken; not modified
+     * @return {@code false} without exact detection, for a list not made by {@link #withoutIdleUnits}, for a group that
+     *         saw no refusal, or when no such unit is idle
+     * @since 3.2.0
      */
-    private void noteIdleUnitWanted(List<P> otherPlans, List<P> plans) {
+    public boolean wantedFreedUnits(List<P> otherPlans, List<P> plans) {
+        if (!isExactIdleUnitDetection() || !(otherPlans instanceof HeldUnitsOnly<?, ?> restricted)
+                || !restricted.refused) {
+            return false;
+        }
+        List<T> idle = idleUnits(plans, this.currentTrackables);
+        return restricted.held().stream().anyMatch(idle::contains);
+    }
+
+    /**
+     * Whether a plan set the greedy step leaves partly unassigned is completed by an augmenting-path matching.
+     * {@code false} by default: the greedy step and the {@link #relocate} pass decide, as in 3.1.0.
+     *
+     * <p>When it returns {@code true}, and only after the greedy step has left a plan without a unit (a successful
+     * greedy step is never touched, so its result and its hook calls are exactly those of the default), the entry
+     * points that can fail look for a maximum matching between the plans and the units of their pool (Kuhn's augmenting
+     * paths): {@link #assign(List)}, {@link #assignGreedy} and {@link #assignWithTrackables(List, List)} instead of
+     * failing at the first refusal, and {@link #assign(List, List)} and {@link #assignAndExchange} instead of {@link
+     * #relocate}. A plan accepts a unit when {@link #assign(Planable, Trackable)} accepts it on a copy of the plan;
+     * each pair is probed at most once per call. The plans the greedy step assigned start on their units; then every
+     * unassigned plan, in list order, first tries the free units and then the units held by other plans, each in its
+     * {@link #comparator(Planable)} order, displacing their holders along an augmenting path of any length. The
+     * matching thus finds an assignment of every plan whenever one exists in the pool (it is a maximum matching), which
+     * the one hand-over of {@link #relocate} can miss, and it is deterministic. Only such a complete assignment is
+     * applied, through {@link #assign(Planable, Trackable)} on the plans whose unit changes; otherwise the plans are
+     * left as the greedy step left them and the call fails as before. The pool is the one the entry point draws from,
+     * so the units of {@code otherPlans}, the idle units withheld by a {@link #withoutIdleUnits} list, the narrowed
+     * pool of the second-dispatch variant and the fixed plans of Clarke-Wright stay out of reach, and no unit is booked
+     * twice. The single-plan entry points and the unlimited-fleet variant ({@link #sharesUnits()}) are not affected.
+     *
+     * <p>Results change only where the default would fail: algorithms built on this class may then accept candidates
+     * the default refuses. A failing call costs up to m · u probes (each a plan copy and a hook call) for m plans and
+     * u units, against about u for the greedy step; the hook must answer consistently for one plan and unit.
+     *
+     * @return {@code true} to complete refused assignments by augmenting paths
+     * @since 3.2.0
+     */
+    protected boolean isAugmentingPathRepair() {
+        return false;
+    }
+
+    /**
+     * Whether the idle-unit detection behind {@link #wantedIdleUnits} and {@link #wantedFreedUnits} is exact for
+     * refused assignments. {@code false} by default: a refusal is flagged when an unassigned plan accepts an idle unit
+     * directly (a per-plan heuristic), and {@link #wantedFreedUnits} always answers {@code false}, as in 3.1.0.
+     *
+     * <p>When it returns {@code true}, a refused {@link #assign(List, List)} or {@link #assignGreedy} against a
+     * {@link #withoutIdleUnits} list repeats the same assignment on copies of the plans with the idle units in reach
+     * (with the augmenting-path matching if {@link #isAugmentingPathRepair()} holds) and flags the group only if that
+     * succeeds, which also sees the help an idle unit gives through a hand-over; and {@link #wantedFreedUnits} reports
+     * groups that saw a refusal while another group freed a unit during the parallel phase of {@code ZoneGroups}. The
+     * test of a successful call (an idle unit of another category would make an assigned plan cheaper) is unchanged.
+     * The cost is one more assignment per refused call until the group is flagged, and possibly more ordered second
+     * passes in {@code ZoneGroups}.
+     *
+     * @return {@code true} for the exact test
+     * @since 3.2.0
+     */
+    protected boolean isExactIdleUnitDetection() {
+        return false;
+    }
+
+    /**
+     * Records on a {@link #withoutIdleUnits} list that its group could have used one of the idle units it was denied,
+     * and, when {@code refusalProbe} is given (the call was refused), that it saw a refusal. With
+     * {@link #isExactIdleUnitDetection()} a refusal is judged by {@code refusalProbe}, the refused assignment repeated
+     * on copies with the idle units in reach; otherwise, and for a successful call, by the per-plan test. Probes copies
+     * only; once recorded, later calls return at once.
+     */
+    private void noteIdleUnitWanted(List<P> otherPlans, List<P> plans, BooleanSupplier refusalProbe) {
         if (!(otherPlans instanceof HeldUnitsOnly<?, ?> restricted)) {
             return;
         }
+        if (refusalProbe != null) {
+            restricted.refused = true;
+        }
         if (restricted.idleWanted || restricted.idle().isEmpty()) {
+            return;
+        }
+        if (refusalProbe != null && isExactIdleUnitDetection()) {
+            // the refused assignment, repeated on copies with the idle units in reach
+            if (refusalProbe.getAsBoolean()) {
+                restricted.idleWanted = true;
+            }
             return;
         }
         @SuppressWarnings("unchecked")
@@ -379,10 +458,11 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * @throws NullPointerException if {@code otherPlans} contains {@code null}
      */
     public List<P> withoutIdleUnits(List<P> otherPlans, List<P> plans) {
+        List<T> held = otherPlans.stream().map(Planable::getTrackable).filter(Objects::nonNull).toList();
         List<T> idle = new ArrayList<>(this.currentTrackables);
-        idle.removeAll(otherPlans.stream().map(Planable::getTrackable).toList());
+        idle.removeAll(held);
         idle.removeAll(plans.stream().map(Planable::getTrackable).toList());
-        return new HeldUnitsOnly<>(List.copyOf(otherPlans), List.copyOf(idle));
+        return new HeldUnitsOnly<>(List.copyOf(otherPlans), List.copyOf(idle), held);
     }
 
     /**
@@ -402,14 +482,88 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * without the units that were idle when it was made.
      */
     private List<T> available(List<P> otherPlans) {
-        List<T> pool = new ArrayList<>(this.currentTrackables);
-        pool.removeAll(otherPlans.stream().map(Planable::getTrackable).toList());
+        List<T> pool = withIdleUnits(otherPlans);
         if (otherPlans instanceof HeldUnitsOnly<?, ?> restricted) {
             @SuppressWarnings("unchecked")
             List<T> idle = (List<T>) restricted.idle();
             pool.removeAll(idle);
         }
         return pool;
+    }
+
+    /**
+     * The current pool without the units {@code otherPlans} hold: for a {@link #withoutIdleUnits} list, the pool with
+     * its idle units back in reach.
+     */
+    private List<T> withIdleUnits(List<P> otherPlans) {
+        List<T> pool = new ArrayList<>(this.currentTrackables);
+        pool.removeAll(otherPlans.stream().map(Planable::getTrackable).toList());
+        return pool;
+    }
+
+    /**
+     * Deep copies of {@code plans}, in a new mutable list.
+     */
+    private List<P> copies(List<P> plans) {
+        return plans.stream().map(Planable::copy).collect(Collectors.toList());
+    }
+
+    /**
+     * Completes a greedy assignment by an augmenting-path matching (see {@link #isAugmentingPathRepair()}). The plans
+     * before {@code prefix} that hold a unit of {@code pool} start matched to it; every other plan starts unmatched,
+     * whatever unit it holds. Edges are probed through {@link #assign(Planable, Trackable)} on copies, at most once per
+     * plan and unit; each plan tries the units in its {@link #comparator(Planable)} order. Only a matching that gives
+     * every plan a unit is applied: then every plan whose unit changes (or that starts unmatched) is assigned its unit
+     * through {@link #assign(Planable, Trackable)} on the plan itself, in list order, and the others keep their units
+     * untouched. Otherwise no plan is touched.
+     *
+     * @return whether every plan now holds a distinct unit of {@code pool}
+     */
+    private boolean augment(List<P> plans, List<T> pool, int prefix) {
+        List<T> units = new ArrayList<>(pool.size());
+        for (T unit : pool) {
+            if (!units.contains(unit)) {
+                units.add(unit);
+            }
+        }
+        int[] initial = new int[plans.size()];
+        Arrays.fill(initial, -1);
+        boolean[] taken = new boolean[units.size()];
+        for (int i = 0; i < prefix; i++) {
+            T held = plans.get(i).getTrackable();
+            int unit = held == null ? -1 : units.indexOf(held);
+            if (unit >= 0 && !taken[unit]) {
+                initial[i] = unit;
+                taken[unit] = true;
+            }
+        }
+        Optional<int[]> perfect = AugmentingPathMatching.perfectMatching(plans.size(), units.size(), initial,
+                plan -> preferenceOrder(plans.get(plan), units),
+                (plan, unit) -> assign(plans.get(plan).copy(), units.get(unit)));
+        if (perfect.isEmpty()) {
+            return false;
+        }
+        int[] matching = perfect.get();
+        for (int i = 0; i < plans.size(); i++) {
+            if (matching[i] != initial[i] && !assign(plans.get(i), units.get(matching[i]))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The indices of {@code units} in the order {@link #comparator(Planable)} prefers them for {@code plan}; ties keep
+     * the order of {@code units}.
+     */
+    private int[] preferenceOrder(P plan, List<T> units) {
+        Comparator<T> comparator = comparator(plan);
+        Integer[] order = new Integer[units.size()];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = i;
+        }
+        Arrays.sort(order, (a, b) -> comparator.compare(units.get(a), units.get(b)));
+        return Arrays.stream(order).mapToInt(Integer::intValue).toArray();
     }
 
     /**
@@ -420,18 +574,11 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * @param plans      the plans to assign; the plans are mutated in place, the list is not modified
      * @param trackables the sub-pool; copied, not modified
      * @return {@code true} if every plan got a unit; {@code false} as soon as one cannot be assigned (earlier plans
-     *         keep their new units, later plans are not touched)
+     *         keep their new units, later plans are not touched); with {@link #isAugmentingPathRepair()} the matching
+     *         decides instead, as for {@link #assign(List)}
      */
     public boolean assignWithTrackables(List<P> plans, List<T> trackables) {
-        List<T> tempTrackables = new ArrayList<>(trackables);
-        for (P plan : plans) {
-            tempTrackables.sort(comparator(plan));
-            if (!this.assign(plan, tempTrackables)) {
-                return false;
-            }
-            withdraw(tempTrackables, plan);
-        }
-        return true;
+        return assignInOrder(plans, trackables);
     }
 
     /**
@@ -477,7 +624,8 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * Assigns {@code plans} from the whole current pool and repairs the result, treating {@code plans} as the complete
      * plan set: a unit is free unless one of {@code plans} holds it, so the units of plans outside the list are on
      * offer. Steps: the greedy step of {@link #assign(List, List)} (a refusal does not stop it; the plan objects are
-     * mutated in place), then {@link #relocate} over the current pool and, only when every plan then holds a unit,
+     * mutated in place), then {@link #relocate} over the current pool (with {@link #isAugmentingPathRepair()}, the
+     * augmenting-path matching instead, if a plan is without a unit) and, only when every plan then holds a unit,
      * {@link #exchange} and {@link #reassign(List)}. The repair passes replace elements of {@code plans} by modified
      * copies: re-read the list after the call. Not synchronized.
      *
@@ -487,14 +635,12 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      * @throws ArithmeticException if the default {@link #compareExchange} sums costs beyond the {@code long} range
      */
     public boolean assignAndExchange(List<P> plans) {
-        List<T> tempTrackables = new ArrayList<>(this.currentTrackables);
-        for (P plan : plans) {
-            tempTrackables.sort(comparator(plan));
-            this.assign(plan, tempTrackables);
-            withdraw(tempTrackables, plan);
-        }
-        boolean e = relocate(plans, new ArrayList<>(this.currentTrackables));
-        if (!e) {
+        List<T> pool = this.currentTrackables;
+        assignEach(plans, pool);
+        boolean complete = isAugmentingPathRepair()
+                ? plans.stream().allMatch(p -> p.getTrackable() != null) || augment(plans, pool, plans.size())
+                : relocate(plans, new ArrayList<>(pool));
+        if (!complete) {
             return false;
         }
         exchange(plans);
@@ -511,6 +657,53 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
      */
     public boolean sharesUnits() {
         return false;
+    }
+
+    /**
+     * The greedy step shared by {@link #assign(List)}, {@link #assignGreedy} and
+     * {@link #assignWithTrackables(List, List)}: every plan in list order is offered the units of {@code pool} not yet
+     * taken in this call, sorted by {@link #comparator(Planable)}; at the first refusal the call ends, unless
+     * {@link #isAugmentingPathRepair()} holds, in which case the augmenting-path matching over {@code pool} decides.
+     */
+    private boolean assignInOrder(List<P> plans, List<T> pool) {
+        List<T> tempTrackables = new ArrayList<>(pool);
+        for (int i = 0; i < plans.size(); i++) {
+            P plan = plans.get(i);
+            tempTrackables.sort(comparator(plan));
+            if (!this.assign(plan, tempTrackables)) {
+                return isAugmentingPathRepair() && augment(plans, pool, i);
+            }
+            withdraw(tempTrackables, plan);
+        }
+        return true;
+    }
+
+    /**
+     * The first two steps of {@link #assign(List, List)} and {@link #assignAndExchange}: the greedy step over
+     * {@code pool}, which does not stop at a refusal, then, if a plan is still without a unit, {@link #relocate} or,
+     * when {@link #isAugmentingPathRepair()} holds, the augmenting-path matching instead.
+     *
+     * @return whether every plan holds a unit
+     */
+    private boolean assignAndComplete(List<P> plans, List<T> pool) {
+        assignEach(plans, pool);
+        if (plans.stream().allMatch(p -> p.getTrackable() != null)) {
+            return true;
+        }
+        return isAugmentingPathRepair() ? augment(plans, pool, plans.size()) : relocate(plans, pool);
+    }
+
+    /**
+     * The greedy step that does not stop at a refusal: every plan in list order is offered the units of {@code pool}
+     * not yet taken in this call, sorted by {@link #comparator(Planable)}; a refused plan is left without a unit.
+     */
+    private void assignEach(List<P> plans, List<T> pool) {
+        List<T> tempTrackables = new ArrayList<>(pool);
+        for (P plan : plans) {
+            tempTrackables.sort(comparator(plan));
+            this.assign(plan, tempTrackables);
+            withdraw(tempTrackables, plan);
+        }
     }
 
     /**
@@ -817,17 +1010,30 @@ public abstract class TrackableAssignment<P extends Planable<P, ?, T>, T extends
         private final List<P> plans;
         private final List<T> idle;
         /**
+         * The units the plans held when the list was made.
+         */
+        private final List<T> held;
+        /**
          * Set by the one group optimized against this list; read after that group's run has completed.
          */
         private volatile boolean idleWanted;
+        /**
+         * Whether an assignment against this list was refused; written and read like {@link #idleWanted}.
+         */
+        private volatile boolean refused;
 
-        private HeldUnitsOnly(List<P> plans, List<T> idle) {
+        private HeldUnitsOnly(List<P> plans, List<T> idle, List<T> held) {
             this.plans = plans;
             this.idle = idle;
+            this.held = held;
         }
 
         List<T> idle() {
             return idle;
+        }
+
+        List<T> held() {
+            return held;
         }
 
         @Override

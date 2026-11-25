@@ -45,9 +45,12 @@ import java.util.stream.Collectors;
  * refused, or left more expensive, for want of one; see {@link TrackableAssignment#wantedIdleUnits}) is optimized
  * once more while the fleet still has idle units, one after the other in the order of its first plan in the input,
  * now against the current plans of all other groups: a group may take an idle unit, and the groups after it see that
- * unit as taken. The other groups are not run again. That test is a heuristic (see
- * {@link TrackableAssignment#wantedIdleUnits} for what it misses), so a grouped run can stop short of what the same
- * optimizer finds on all plans as a single group; it never returns an invalid result.
+ * unit as taken. With exact idle-unit detection ({@link TrackableAssignment#wantedFreedUnits}) a group that saw a
+ * refusal also gets that pass when a unit another group held at the start is idle by its turn. The other groups are
+ * not run again. By default the test is a heuristic (see {@link TrackableAssignment#wantedIdleUnits} for what it
+ * misses); even the exact test only asks whether the refused assignments themselves could have succeeded, not what
+ * the optimizer would have tried instead. A grouped run can therefore stop short of what the same optimizer finds on
+ * all plans as a single group; it never returns an invalid result.
  * Phase 2 is skipped altogether when one unit may back several plans ({@link TrackableAssignment#sharesUnits()}).
  *
  * <p>Both phases have a fixed outcome for a given input, so the result never depends on thread timing or hash order;
@@ -93,7 +96,9 @@ public final class ZoneGroups {
      * @param trackableAssignment the shared fleet: builds the phase-1 {@code otherPlans} lists
      *                            ({@link TrackableAssignment#withoutIdleUnits}) and decides, per group, whether phase 2
      *                            runs ({@link TrackableAssignment#sharesUnits},
-     *                            {@link TrackableAssignment#wantedIdleUnits}, {@link TrackableAssignment#hasIdleUnits})
+     *                            {@link TrackableAssignment#wantedIdleUnits},
+     *                            {@link TrackableAssignment#wantedFreedUnits},
+     *                            {@link TrackableAssignment#hasIdleUnits})
      * @param maxSplitCount       upper bound on the number of groups; at least {@code 1}
      * @param plans               the plans to optimize; not modified, but the plan objects are handed to the optimizer
      * @param optimizer           {@code (otherPlans, group) -> optimized group}: receives a new mutable list per group,
@@ -205,7 +210,8 @@ public final class ZoneGroups {
         }
         if (!trackableAssignment.sharesUnits()) {
             for (int g = 0; g < results.size(); g++) {
-                if (trackableAssignment.wantedIdleUnits(heldUnitsOnly.get(g))
+                if ((trackableAssignment.wantedIdleUnits(heldUnitsOnly.get(g))
+                        || trackableAssignment.wantedFreedUnits(heldUnitsOnly.get(g), flatten(results)))
                         && trackableAssignment.hasIdleUnits(flatten(results))) {
                     results.set(g, new ArrayList<>(optimizer.apply(others(results, g), results.get(g))));
                 }

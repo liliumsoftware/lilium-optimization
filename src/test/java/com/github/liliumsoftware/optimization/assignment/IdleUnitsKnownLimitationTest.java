@@ -34,10 +34,13 @@ import java.util.function.BiFunction;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins <strong>documented limitations</strong>, not wanted behaviour: {@link TrackableAssignment#wantedIdleUnits} is a
- * per-plan heuristic, so {@link ZoneGroups} can leave a group at its phase-1 result although idle units would help it
- * (the Javadoc of both says so). Every case here shows the better outcome a run over all plans as one group reaches.
- * A change that closes one of these gaps is an improvement and must update the matching test and that Javadoc.
+ * Pins <strong>documented limitations</strong> of the default, not wanted behaviour: by default
+ * {@link TrackableAssignment#wantedIdleUnits} is a per-plan heuristic, so {@link ZoneGroups} can leave a group at its
+ * phase-1 result although idle units would help it (the Javadoc of both says so). Every case here shows the better
+ * outcome a run over all plans as one group reaches. The opt-in exact detection
+ * ({@link TrackableAssignment#isExactIdleUnitDetection()}) closes each case; {@link ExactIdleUnitDetectionTest} shows
+ * it. A change that closes one of these gaps by default is an improvement and must update the matching test and that
+ * Javadoc.
  */
 class IdleUnitsKnownLimitationTest {
 
