@@ -195,6 +195,8 @@ Insertion and 2-opt use directed edge deltas when the cost model declares edge a
 
 Fleet assignment supports optional augmenting-path matching and exact idle-unit detection.
 
+<code>AbstractAlnsAlgorithm</code> combines destroy and repair operators with seeded selection and configurable acceptance.
+
 ## Package structure
 
 ```
