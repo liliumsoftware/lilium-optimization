@@ -197,6 +197,8 @@ Fleet assignment supports optional augmenting-path matching and exact idle-unit 
 
 <code>AbstractAlnsAlgorithm</code> combines destroy and repair operators with seeded selection and configurable acceptance.
 
+Or-opt moves a short segment within a route and checks its edge cost and feasibility.
+
 ## Package structure
 
 ```
