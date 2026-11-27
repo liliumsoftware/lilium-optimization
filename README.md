@@ -199,6 +199,8 @@ Fleet assignment supports optional augmenting-path matching and exact idle-unit 
 
 Or-opt moves a short segment within a route and checks its edge cost and feasibility.
 
+2-opt* exchanges the customer tails of two routes, preserving each origin and destination.
+
 ## Package structure
 
 ```
