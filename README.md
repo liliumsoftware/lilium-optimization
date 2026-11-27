@@ -201,6 +201,8 @@ Or-opt moves a short segment within a route and checks its edge cost and feasibi
 
 2-opt* exchanges the customer tails of two routes, preserving each origin and destination.
 
+Set <code>savingsNeighbors()</code> to a positive limit for a granular savings list. The default considers every pair.
+
 ## Package structure
 
 ```

@@ -254,35 +254,6 @@ public abstract class AbstractClarkeWrightAlgorithm<P
         }
     }
 
-    /**
-     * Best value first. The β blend gives both orientations of a pair the same value, so the better plain saving
-     * breaks the tie — the orientation that actually saves more is tried first — and only then the origin code;
-     * savings equal in all three keep the order they were generated in. One flat comparison instead of a chain of
-     * comparator objects, on an array sorted by a stable parallel merge sort: sorting the n(n − 1) savings is the
-     * most expensive step of savings generation, and both changes leave the resulting order exactly as it was.
-     */
-    private static List<Saving> sorted(List<RankedSaving> savings) {
-        RankedSaving[] ranked = savings.toArray(new RankedSaving[0]);
-        Arrays.parallelSort(ranked, AbstractClarkeWrightAlgorithm::bestFirst);
-        List<Saving> sorted = new ArrayList<>(ranked.length);
-        for (RankedSaving saving : ranked) {
-            sorted.add(saving.saving());
-        }
-        return sorted;
-    }
-
-    private static int bestFirst(RankedSaving first, RankedSaving second) {
-        int byValue = Double.compare(second.saving().value(), first.saving().value());
-        if (byValue != 0) {
-            return byValue;
-        }
-        int byPlain = Double.compare(second.plain(), first.plain());
-        if (byPlain != 0) {
-            return byPlain;
-        }
-        return first.saving().origin().getCode().compareTo(second.saving().origin().getCode());
-    }
-
     private static Set<String> codesOf(List<? extends Nodeable<?>> nodes) {
         return nodes.stream().map(Nodeable::getCode).collect(Collectors.toSet());
     }
@@ -1046,36 +1017,42 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * ordered pair of distinct customers yields one saving, whatever its sign; self-pairs and any pair touching the
      * depot {@code origin} are excluded. Under {@link OptimizationType#LOCATION_ZONE} pairs are only formed within a
      * zone, so no saving can ever bridge two zones. {@code beta <= 0} selects the plain (asymmetric) saving formula,
-     * otherwise the β-blended one.
+     * otherwise the β-blended one. With {@link #savingsNeighbors()} {@code k > 0} only the pairs of neighbours get a
+     * saving (see there); the order of those is the same.
+     *
+     * <p>The savings are held in primitive arrays — 12 bytes per saving (the value and the two customer positions),
+     * plus 12 more while they are sorted, or 28 when β &gt; 0 adds the plain value as a sort key — and the returned
+     * list creates each {@link Saving} when it is read. The list is modifiable: {@code clear()} releases the arrays,
+     * any other modification first copies the savings into an ordinary list. Large lists are sorted on the common
+     * fork-join pool; the comparison is a total order, so the result does not depend on the parallelism.
+     * Cancellation ({@link #cancel()}) is checked once per origin customer.
      *
      * @param origin      the depot; excluded from every pair
      * @param customers   the customers to pair
      * @param routeStarts where the route through each customer starts ({@code null} without an origin stop); see
-     *                    {@link #getRouteStarts}
+     *                    {@link #getRouteStarts}; asked once per customer
      * @param routeEnds   where the route through each customer ends ({@code null} for an open route); see
-     *                    {@link #getRouteEnds}
+     *                    {@link #getRouteEnds}; asked once per customer
      * @param lambda      the λ of the saving formula
      * @param beta        the β of the blended formula, or a value &le; 0 for the plain one
      * @return a new, modifiable list of savings, best first
+     * @throws IllegalArgumentException if {@code customers} has more than 65 536 elements
+     * @throws com.github.liliumsoftware.optimization.exception.CancelException if the algorithm is cancelled or the
+     *     running thread is interrupted
      */
     protected List<Saving> getSavings(N origin, List<N> customers, Function<N, N> routeStarts, Function<N, N> routeEnds,
             double lambda, double beta) {
-        List<RankedSaving> savings = new ArrayList<>();
-        if (optimizationType == OptimizationType.LOCATION_ZONE) {
-            for (List<N> zone : groupByZone(customers).values()) {
-                addSavings(savings, origin, zone, routeStarts, routeEnds, lambda, beta);
-            }
-        } else {
-            addSavings(savings, origin, customers, routeStarts, routeEnds, lambda, beta);
-        }
-        return sorted(savings);
+        List<List<N>> pools = optimizationType == OptimizationType.LOCATION_ZONE
+                ? new ArrayList<>(groupByZone(customers).values()) : List.of(customers);
+        List<LambdaBeta> parameters = Collections.nCopies(pools.size(), new LambdaBeta(lambda, beta));
+        return savings(origin, pools, parameters, routeStarts, routeEnds);
     }
 
     /**
      * Zone-aware variant used by the {@link OptimizationType#LOCATION_ZONE} path: each zone's savings are computed with
      * that zone's own {@link LambdaBeta} (chosen earlier by an independent sweep), then all zones are merged into one
-     * descending-sorted list (same order as above) for a single combined merge pass. As above, pairs never cross a
-     * zone boundary.
+     * descending-sorted list (same order and representation as above) for a single combined merge pass. As above,
+     * pairs never cross a zone boundary, and {@link #savingsNeighbors()} restricts them to neighbours within the zone.
      *
      * @param origin          the depot; excluded from every pair
      * @param customers       the customers to pair, grouped by zone ({@code null} zone included)
@@ -1084,32 +1061,188 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * @param zoneLambdaBetas the parameters chosen for each zone, keyed by zone name ({@code null} key for customers
      *                        without a zone)
      * @return a new, modifiable list of savings, best first
-     * @throws NullPointerException if a zone of {@code customers} has no entry in {@code zoneLambdaBetas}
+     * @throws NullPointerException     if a zone of {@code customers} has no entry in {@code zoneLambdaBetas}
+     * @throws IllegalArgumentException if {@code customers} has more than 65 536 elements
+     * @throws com.github.liliumsoftware.optimization.exception.CancelException if the algorithm is cancelled or the
+     *     running thread is interrupted
      */
     protected List<Saving> getSavings(N origin, List<N> customers, Function<N, N> routeStarts, Function<N, N> routeEnds,
             Map<String, LambdaBeta> zoneLambdaBetas) {
-        List<RankedSaving> savings = new ArrayList<>();
+        List<List<N>> pools = new ArrayList<>();
+        List<LambdaBeta> parameters = new ArrayList<>();
         for (Map.Entry<String, List<N>> e : groupByZone(customers).entrySet()) {
-            LambdaBeta lambdaBeta = zoneLambdaBetas.get(e.getKey());
-            addSavings(savings, origin, e.getValue(), routeStarts, routeEnds, lambdaBeta.lambda(), lambdaBeta.beta());
+            parameters.add(Objects.requireNonNull(zoneLambdaBetas.get(e.getKey()),
+                    () -> "No lambda/beta for zone " + e.getKey()));
+            pools.add(e.getValue());
         }
-        return sorted(savings);
+        return savings(origin, pools, parameters, routeStarts, routeEnds);
     }
 
-    private void addSavings(List<RankedSaving> savings, N origin, List<N> nodes, Function<N, N> routeStarts,
-            Function<N, N> routeEnds, double lambda, double beta) {
-        for (N nodeI : nodes) {
-            for (N nodeJ : nodes) {
-                if (!nodeI.equals(nodeJ) && !nodeI.equals(origin) && !nodeJ.equals(origin)) {
-                    N startJ = routeStarts.apply(nodeJ);
-                    N endI = routeEnds.apply(nodeI);
-                    double plain = getSavingValue(startJ, endI, nodeI, nodeJ, lambda);
-                    double value = beta <= 0 ? plain : getSavingValue(routeStarts.apply(nodeI), startJ, endI,
-                            routeEnds.apply(nodeJ), nodeI, nodeJ, lambda, beta);
-                    savings.add(new RankedSaving(new Saving(nodeI, nodeJ, value), plain));
+    /**
+     * How many nearest customers each customer is paired with when the savings are generated (granular savings), or
+     * {@code 0} (the default) for every pair. With {@code k > 0} the pair {@code (i, j)} gets a saving only when
+     * {@code j} is among the {@code k} customers closest to {@code i}, or {@code i} among the {@code k} closest to
+     * {@code j}: the classic neighbour-list restriction of granular neighbourhoods. "Closest" follows the cost ranking
+     * of {@link PathCostCalculation#getClosestNodes} (ascending cost <em>from</em> the customer, ties in matrix order),
+     * restricted to the customers the savings are formed over — under {@link OptimizationType#LOCATION_ZONE} to the
+     * customer's own zone — and matched by code; the depot and other nodes of the matrix are skipped. The savings
+     * that remain keep the values and the relative order they have without the restriction, and with
+     * {@code k >= n - 1} (n customers in the pool) the result is exactly that of {@code 0}.
+     *
+     * <p>Memory and sorting drop from n(n − 1) savings to at most 2·n·k, i.e. O(n·k) instead of O(n²), and the merge
+     * walk has correspondingly fewer savings to try; finding the neighbours scans each customer's ranking until
+     * {@code k} customers of its pool are found, O(n) per customer in the worst case (many zones), O(k) typically.
+     * <strong>This changes the result</strong>: two routes whose end customers are not neighbours are never merged,
+     * so a small {@code k} may leave more routes than the fleet has and lose customers in the final assignment pass,
+     * or cost more. Values below {@code 0} are treated as {@code 0}. Asked once per savings computation, from the
+     * parallel λ/β workers, so it must be thread-safe.
+     *
+     * @return the number of nearest customers per customer, or {@code 0} for all pairs
+     * @since 3.2.0
+     */
+    protected int savingsNeighbors() {
+        return 0;
+    }
+
+    /**
+     * The savings of every pool (the customers paired with each other) under its own parameters, best first. Nodes
+     * are numbered by their position in the concatenation of the pools; generation order is pool by pool, origin
+     * by origin, destinations in pool order — the order ties keep.
+     */
+    private List<Saving> savings(N origin, List<List<N>> pools, List<LambdaBeta> parameters,
+            Function<N, N> routeStarts, Function<N, N> routeEnds) {
+        int neighbors = Math.max(0, savingsNeighbors());
+        List<N> nodes = new ArrayList<>();
+        for (List<N> pool : pools) {
+            nodes.addAll(pool);
+        }
+        int count = nodes.size();
+        List<N> starts = new ArrayList<>(count);
+        List<N> ends = new ArrayList<>(count);
+        boolean[] isOrigin = new boolean[count];
+        for (int i = 0; i < count; i++) {
+            N node = nodes.get(i);
+            starts.add(routeStarts.apply(node));
+            ends.add(routeEnds.apply(node));
+            isOrigin[i] = node.equals(origin);
+        }
+        int[][] partners = new int[count][];
+        long capacity = 0;
+        int offset = 0;
+        for (List<N> pool : pools) {
+            int size = pool.size();
+            if (neighbors > 0) {
+                int[][] poolPartners = neighborPartners(nodes, offset, size, isOrigin, neighbors);
+                for (int i = 0; i < size; i++) {
+                    partners[offset + i] = poolPartners[i];
+                    capacity += poolPartners[i].length;
+                }
+            } else {
+                capacity += (long) size * Math.max(0, size - 1);
+            }
+            offset += size;
+        }
+        if (capacity > Integer.MAX_VALUE - 8) {
+            throw new IllegalArgumentException("Too many savings (" + capacity + ") for one list; restrict them with "
+                    + "savingsNeighbors()");
+        }
+        // the blended formula is used unless beta <= 0, so a NaN beta (possible in a direct call) is blended too
+        boolean withPlains = parameters.stream().anyMatch(p -> p.beta() > 0 || Double.isNaN(p.beta()));
+        SavingsList.Builder savings = new SavingsList.Builder(nodes, (int) capacity, withPlains);
+        offset = 0;
+        for (int p = 0; p < pools.size(); p++) {
+            int size = pools.get(p).size();
+            LambdaBeta lambdaBeta = parameters.get(p);
+            for (int i = offset; i < offset + size; i++) {
+                checkCancel();
+                if (!isOrigin[i]) {
+                    addSavings(savings, nodes, starts, ends, isOrigin, i, partners[i], offset, size, lambdaBeta);
                 }
             }
+            offset += size;
         }
+        return savings.build();
+    }
+
+    /**
+     * Adds the savings with origin customer {@code i}: towards every customer of its pool ({@code partners == null})
+     * or towards its granular partners (pool positions in ascending order).
+     */
+    private void addSavings(SavingsList.Builder savings, List<N> nodes, List<N> starts, List<N> ends,
+            boolean[] isOrigin, int i, int[] partners, int offset, int size, LambdaBeta lambdaBeta) {
+        double lambda = lambdaBeta.lambda();
+        double beta = lambdaBeta.beta();
+        N nodeI = nodes.get(i);
+        N endI = ends.get(i);
+        int count = partners == null ? size : partners.length;
+        for (int t = 0; t < count; t++) {
+            int j = offset + (partners == null ? t : partners[t]);
+            N nodeJ = nodes.get(j);
+            if (!nodeI.equals(nodeJ) && !isOrigin[j]) {
+                N startJ = starts.get(j);
+                double plain = getSavingValue(startJ, endI, nodeI, nodeJ, lambda);
+                double value = beta <= 0 ? plain : getSavingValue(starts.get(i), startJ, endI, ends.get(j), nodeI,
+                        nodeJ, lambda, beta);
+                savings.add(i, j, value, plain);
+            }
+        }
+    }
+
+    /**
+     * For each customer of one pool ({@code size} nodes from {@code offset} in {@code nodes}), the pool positions of
+     * its granular partners in ascending order: its {@code k} closest customers of the pool and every customer that
+     * counts it among its own {@code k} closest. Customers equal to the depot have no partners and are no partner.
+     */
+    private int[][] neighborPartners(List<N> nodes, int offset, int size, boolean[] isOrigin, int k) {
+        Map<String, Integer> positions = new HashMap<>(size * 2);
+        for (int i = size - 1; i >= 0; i--) {
+            positions.put(nodes.get(offset + i).getCode(), i);
+        }
+        int[][] closest = new int[size][];
+        int[] degrees = new int[size];
+        for (int i = 0; i < size; i++) {
+            if (isOrigin[offset + i]) {
+                closest[i] = new int[0];
+                continue;
+            }
+            int[] found = new int[Math.min(k, size - 1)];
+            int c = 0;
+            for (N candidate : costCalculation.getClosestNodes(nodes.get(offset + i).getCode())) {
+                if (c == found.length) {
+                    break;
+                }
+                Integer j = positions.get(candidate.getCode());
+                if (j != null && j != i && !isOrigin[offset + j]) {
+                    found[c++] = j;
+                    degrees[j]++;
+                }
+            }
+            closest[i] = Arrays.copyOf(found, c);
+            degrees[i] += c;
+        }
+        int[][] partners = new int[size][];
+        int[] filled = new int[size];
+        for (int i = 0; i < size; i++) {
+            partners[i] = new int[degrees[i]];
+        }
+        for (int i = 0; i < size; i++) {
+            for (int j : closest[i]) {
+                partners[i][filled[i]++] = j;
+                partners[j][filled[j]++] = i;
+            }
+        }
+        for (int i = 0; i < size; i++) {
+            int[] row = partners[i];
+            Arrays.sort(row);
+            int distinct = 0;
+            for (int t = 0; t < row.length; t++) {
+                if (t == 0 || row[t] != row[t - 1]) {
+                    row[distinct++] = row[t];
+                }
+            }
+            partners[i] = distinct == row.length ? row : Arrays.copyOf(row, distinct);
+        }
+        return partners;
     }
 
     /**
@@ -1243,11 +1376,5 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * @return the merged plan, a new object
      */
     protected abstract P getNewPlan(P plan, List<N> nodes);
-
-    /**
-     * A saving together with its plain (unblended) value, used only to order savings.
-     */
-    private record RankedSaving(Saving saving, double plain) {
-    }
 
 }
