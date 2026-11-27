@@ -27,12 +27,12 @@ import com.github.liliumsoftware.optimization.support.CachedAssignment;
 import com.github.liliumsoftware.optimization.support.CachedCostPlan;
 import com.github.liliumsoftware.optimization.support.CachedFeasibility;
 import com.github.liliumsoftware.optimization.support.CachedTwoOptStar;
+import com.github.liliumsoftware.optimization.support.ExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.InterRoutePlans;
 import com.github.liliumsoftware.optimization.support.MatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.MatrixOracle;
 import com.github.liliumsoftware.optimization.support.NoOpLocalSearch;
 import com.github.liliumsoftware.optimization.support.PlanInvariants;
-import com.github.liliumsoftware.optimization.support.SwitchableExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.TestAssignment;
 import com.github.liliumsoftware.optimization.support.TestNode;
 import com.github.liliumsoftware.optimization.support.TestPlan;
@@ -346,8 +346,7 @@ class TwoOptStarTest {
         costs[2][5] = 2;    // a1 -> b2
         costs[4][3] = 2;    // b1 -> a2
         MatrixOracle oracle = new MatrixOracle(nodes, costs);
-        SwitchableExplicitMatrixCostCalculation calculation = SwitchableExplicitMatrixCostCalculation.of(oracle,
-                additive);
+        ExplicitMatrixCostCalculation calculation = oracle.calculation(additive);
         CachedAssignment assignment = new CachedAssignment(List.of(new TestTrackable("T", 10, 2, false)));
         List<CachedCostPlan> plans = new ArrayList<>(List.of(CachedCostPlan.of("A", o, a1, a2, d),
                 CachedCostPlan.of("B", o, b1, b2, d)));

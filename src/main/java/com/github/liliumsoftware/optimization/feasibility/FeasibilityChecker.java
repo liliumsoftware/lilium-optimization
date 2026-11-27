@@ -23,19 +23,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Judges whether a single plan is feasible (capacity, time windows, whatever the domain enforces). The 2-opt local
- * searches consult it for the reversals they try, and the insertion algorithm for every slot it would use; every other
- * route-changing algorithm reaches it through its route feasibility gate (below). {@link #getErrors(List)} turns
+ * Judges whether a single plan is feasible (capacity, time windows, whatever the domain enforces). The 2-opt and Or-opt
+ * local searches consult it for the moves they try, the insertion algorithm for every slot it would use, and 2-opt*
+ * for the two routes of every tail exchange it would accept; every other route-changing algorithm reaches it through
+ * its route feasibility gate (below). {@link #getErrors(List)} turns
  * infeasible plans into user-facing {@link ObjectError}s after the fact.
  *
- * <p><strong>The route feasibility gate.</strong> Every route-changing template has a hook
- * {@code protected boolean isRouteFeasible(P plan)} (since 3.2.0), the single question "may this route be accepted?".
- * It is asked for every route a move creates or changes (new stops, or a different resource, since feasibility may
- * depend on the resource), only for a candidate that would otherwise be accepted (after the template's cost comparison
- * and resource assignment), and never for an unchanged route; a refusal rejects the candidate and the search goes on
- * as after a refused resource assignment. Templates that hold a checker (2-opt, open 2-opt, insertion) answer it with
- * this checker; all others accept every route by default, the behaviour of versions before 3.2.0, and enforce a rule
- * only when the consumer overrides the hook, typically with {@code return checker.getResult(plan).isFeasible();}.
+ * <p><strong>The route feasibility gate.</strong> Every route-changing template has a hook {@code protected boolean
+ * isRouteFeasible(P plan)} (since 3.2.0), the single question "may this route be accepted?". It is asked for every
+ * route a move creates or changes (new stops, or a different resource, since feasibility may depend on the resource),
+ * only for a candidate that would otherwise be accepted (after the template's cost comparison and resource assignment),
+ * and never for an unchanged route; a refusal rejects the candidate and the search goes on as after a refused resource
+ * assignment. Templates that hold a checker (2-opt, open 2-opt, Or-opt, 2-opt*, insertion) answer it with this checker;
+ * all others accept every route by default, the behaviour of versions before 3.2.0, and enforce a rule only when the
+ * consumer overrides the hook, typically with {@code return checker.getResult(plan).isFeasible();}.
  *
  * <table class="striped">
  *   <caption>Where the gate of the templates without a checker of their own is asked</caption>
@@ -71,6 +72,11 @@ import java.util.List;
  *         <td>every seed plan with the unit it obtained; the enlarged plan and every route the re-assignment
  *             moved</td>
  *         <td>seed skipped (its medoid becomes a customer); insertion discarded</td></tr>
+ *     <tr><th scope="row">ALNS</th>
+ *         <td>every route of an accepted candidate whose stops or resource differ from the current solution, routes
+ *             the destroy step only shortened included; inserted routes were judged by the insertion's checker
+ *             first</td>
+ *         <td>candidate rejected (counts as a rejected iteration)</td></tr>
  *   </tbody>
  * </table>
  *

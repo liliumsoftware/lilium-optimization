@@ -16,6 +16,8 @@
 
 package com.github.liliumsoftware.optimization.support;
 
+import com.github.liliumsoftware.optimization.OptimizationType;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -98,6 +100,26 @@ public final class MatrixOracle {
      */
     public ExplicitMatrixCostCalculation calculation() {
         return new ExplicitMatrixCostCalculation(nodes, costs);
+    }
+
+    /**
+     * Like {@link #calculation()}, declaring the edge-additive capability when {@code edgeAdditive} (truthful: a
+     * {@link CachedCostPlan}'s cost is the plain sum of its directed cells), so a test can run an operator on both
+     * evaluation paths.
+     */
+    public ExplicitMatrixCostCalculation calculation(boolean edgeAdditive) {
+        ExplicitMatrixCostCalculation calculation = calculation();
+        return edgeAdditive ? calculation.declareEdgeAdditive() : calculation;
+    }
+
+    /**
+     * Like {@link #calculation(boolean)}, under the given zone policy.
+     */
+    public ExplicitMatrixCostCalculation calculation(boolean edgeAdditive, OptimizationType optimizationType,
+            Map<String, List<String>> neighbors) {
+        ExplicitMatrixCostCalculation calculation = new ExplicitMatrixCostCalculation(optimizationType, neighbors,
+                nodes, costs);
+        return edgeAdditive ? calculation.declareEdgeAdditive() : calculation;
     }
 
     public List<TestNode> nodes() {

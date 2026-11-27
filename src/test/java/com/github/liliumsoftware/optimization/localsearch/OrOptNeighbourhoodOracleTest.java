@@ -20,8 +20,8 @@ import com.github.liliumsoftware.optimization.domain.Nodeable;
 import com.github.liliumsoftware.optimization.support.CachedCostPlan;
 import com.github.liliumsoftware.optimization.support.CachedFeasibility;
 import com.github.liliumsoftware.optimization.support.CachedOrOpt;
+import com.github.liliumsoftware.optimization.support.ExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.MatrixOracle;
-import com.github.liliumsoftware.optimization.support.SwitchableExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.TestNode;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -124,8 +124,7 @@ class OrOptNeighbourhoodOracleTest {
 
             List<CachedCostPlan> results = new ArrayList<>();
             for (boolean additive : new boolean[] {false, true}) {
-                SwitchableExplicitMatrixCostCalculation calculation = SwitchableExplicitMatrixCostCalculation.of(
-                        oracle, additive);
+                ExplicitMatrixCostCalculation calculation = oracle.calculation(additive);
                 CachedCostPlan input = new CachedCostPlan("P", route);
                 input.setCost(-1);    // stale on purpose: the search must neither trust nor overwrite it
                 CachedCostPlan result = new CachedOrOpt(calculation,
