@@ -23,11 +23,11 @@ import com.github.liliumsoftware.optimization.support.AlwaysFeasibleChecker;
 import com.github.liliumsoftware.optimization.support.CachedCostPlan;
 import com.github.liliumsoftware.optimization.support.CachedFeasibility;
 import com.github.liliumsoftware.optimization.support.CachedOrOpt;
+import com.github.liliumsoftware.optimization.support.ExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.MatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.MatrixOracle;
 import com.github.liliumsoftware.optimization.support.PlanInvariants;
 import com.github.liliumsoftware.optimization.support.Problems;
-import com.github.liliumsoftware.optimization.support.SwitchableExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.TestNode;
 import com.github.liliumsoftware.optimization.support.TestOrOpt;
 import com.github.liliumsoftware.optimization.support.TestPlan;
@@ -161,8 +161,7 @@ class OrOptTest {
             costs[2][1] = 10;           // u -> D
             costs[3][2] = backward;     // v -> u
             MatrixOracle oracle = new MatrixOracle(List.of(o, d, u, v, w), costs);
-            SwitchableExplicitMatrixCostCalculation calculation = SwitchableExplicitMatrixCostCalculation.of(oracle,
-                    additive);
+            ExplicitMatrixCostCalculation calculation = oracle.calculation(additive);
 
             CachedCostPlan reversed = new CachedOrOpt(calculation, CachedFeasibility.always(), 3, true)
                     .apply(CachedCostPlan.of("P", o, u, v, w, d));

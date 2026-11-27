@@ -24,9 +24,9 @@ import com.github.liliumsoftware.optimization.support.CachedCostPlan;
 import com.github.liliumsoftware.optimization.support.CachedFeasibility;
 import com.github.liliumsoftware.optimization.support.CachedOrOpt;
 import com.github.liliumsoftware.optimization.support.CachedTwoOptStar;
+import com.github.liliumsoftware.optimization.support.ExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.MatrixOracle;
 import com.github.liliumsoftware.optimization.support.PlanInvariants;
-import com.github.liliumsoftware.optimization.support.SwitchableExplicitMatrixCostCalculation;
 import com.github.liliumsoftware.optimization.support.TailExchangeOracle;
 import com.github.liliumsoftware.optimization.support.TestNode;
 import com.github.liliumsoftware.optimization.support.TestTrackable;
@@ -86,7 +86,7 @@ class TwoOptStarOracleTest {
 
             List<List<CachedCostPlan>> results = new ArrayList<>();
             for (boolean additive : new boolean[] {false, true}) {
-                SwitchableExplicitMatrixCostCalculation calculation = instance.calculation(additive);
+                ExplicitMatrixCostCalculation calculation = instance.calculation(additive);
                 List<CachedCostPlan> input = instance.plans(calculation);
                 List<CachedCostPlan> snapshot = input.stream().map(CachedCostPlan::copy).toList();
                 List<Long> cachedCosts = input.stream().map(CachedCostPlan::getCost).toList();
@@ -133,7 +133,7 @@ class TwoOptStarOracleTest {
             Instance instance = Instance.random(random, symmetric, false);
             List<List<CachedCostPlan>> results = new ArrayList<>();
             for (boolean additive : new boolean[] {false, true}) {
-                SwitchableExplicitMatrixCostCalculation calculation = instance.calculation(additive);
+                ExplicitMatrixCostCalculation calculation = instance.calculation(additive);
                 List<CachedCostPlan> input = instance.plans(calculation);
                 List<CachedCostPlan> result = new CachedTwoOptStar(calculation, instance.assignment(),
                         new CachedOrOpt(calculation, CachedFeasibility.always(), 2, true),
@@ -210,18 +210,18 @@ class TwoOptStarOracleTest {
             return forbiddenA != null && route.contains(forbiddenA) && route.contains(forbiddenB);
         }
 
-        SwitchableExplicitMatrixCostCalculation calculation(boolean additive) {
+        ExplicitMatrixCostCalculation calculation(boolean additive) {
             return zoned
-                    ? SwitchableExplicitMatrixCostCalculation.of(oracle, additive, OptimizationType.LOCATION_ZONE,
+                    ? oracle.calculation(additive, OptimizationType.LOCATION_ZONE,
                             Map.of("Z1", List.of("Z1"), "Z2", List.of("Z2", "Z1")))
-                    : SwitchableExplicitMatrixCostCalculation.of(oracle, additive);
+                    : oracle.calculation(additive);
         }
 
         CachedAssignment assignment() {
             return new CachedAssignment(List.of(new TestTrackable("T", SEATS, routes.size(), false)));
         }
 
-        List<CachedCostPlan> plans(SwitchableExplicitMatrixCostCalculation calculation) {
+        List<CachedCostPlan> plans(ExplicitMatrixCostCalculation calculation) {
             List<CachedCostPlan> plans = new ArrayList<>();
             for (int r = 0; r < routes.size(); r++) {
                 CachedCostPlan plan = new CachedCostPlan("P" + r, routes.get(r), zones.get(r));
