@@ -53,10 +53,10 @@ final class AugmentingPathMatching {
     private final byte[][] edges;
     private final int[][] orders;
     private final int[] visited;
-    private int search;
     private final int[] stackPlan;
     private final int[] stackCursor;
     private final int[] stackVia;
+    private int search;
 
     private AugmentingPathMatching(int planCount, int unitCount, int[] initial, IntFunction<int[]> preferences,
             Compatibility compatibility) {

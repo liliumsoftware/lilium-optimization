@@ -122,14 +122,6 @@ public class RoutingProvider implements AutoCloseable {
      */
     public static final Duration NO_REQUEST_TIMEOUT = Duration.ZERO;
     /**
-     * The longest timeout {@link CompletableFuture#get(long, TimeUnit)} can count: {@link Long#MAX_VALUE} nanoseconds.
-     */
-    private static final Duration LONGEST_TIMEOUT = Duration.ofNanos(Long.MAX_VALUE);
-    /**
-     * How much server-supplied text an exception message or a log line quotes at most.
-     */
-    private static final int MAX_QUOTED_CHARS = 200;
-    /**
      * The response limit of the constructors that take none: 512 MiB per response body. An OSRM {@code /table} body
      * spends roughly 8 to 12 bytes per cell (a duration with one decimal plus a separator), so this admits a full
      * table of about 6 500 to 8 000 points; that is far above OSRM's own default table limit of 100 points and about
@@ -142,6 +134,14 @@ public class RoutingProvider implements AutoCloseable {
      * Pass as the response limit to read response bodies of any size ({@code 0}).
      */
     public static final long NO_RESPONSE_LIMIT = 0;
+    /**
+     * The longest timeout {@link CompletableFuture#get(long, TimeUnit)} can count: {@link Long#MAX_VALUE} nanoseconds.
+     */
+    private static final Duration LONGEST_TIMEOUT = Duration.ofNanos(Long.MAX_VALUE);
+    /**
+     * How much server-supplied text an exception message or a log line quotes at most.
+     */
+    private static final int MAX_QUOTED_CHARS = 200;
     /**
      * Coordinate formatter: up to 15 fraction digits, always a {@code '.'} decimal separator and no grouping,
      * whatever the JVM's default locale is. {@link DecimalFormat} is not thread-safe, so one instance per thread. The
@@ -474,6 +474,27 @@ public class RoutingProvider implements AutoCloseable {
     }
 
     /**
+     * A route geometry a caller can draw: at least one position, every position present with a finite longitude and
+     * latitude. Jackson binds {@code "coordinates": null}, a {@code null} position and a quoted {@code "NaN"} without
+     * complaint, so the answer is checked like every other number the server sends.
+     */
+    private static LineString requireUsable(LineString route) throws RoutingException {
+        List<LngLatAlt> positions = route == null ? null : route.getCoordinates();
+        if (positions == null || positions.isEmpty()) {
+            throw new RoutingException("Routing service response route geometry has no coordinates");
+        }
+        for (int i = 0; i < positions.size(); i++) {
+            LngLatAlt position = positions.get(i);
+            if (position == null || !Double.isFinite(position.getLongitude())
+                    || !Double.isFinite(position.getLatitude())) {
+                throw new RoutingException("Routing service response route geometry position " + i
+                        + " is not a pair of finite numbers");
+            }
+        }
+        return route;
+    }
+
+    /**
      * The request URL {@code base/service/v1/driving/lon,lat;…}; for an empty list the bare
      * {@code base/service/v1/driving}, without a trailing slash, for every service alike.
      */
@@ -510,27 +531,6 @@ public class RoutingProvider implements AutoCloseable {
         } catch (JacksonException e) {
             throw new RoutingException("Routing request failed", e);
         }
-    }
-
-    /**
-     * A route geometry a caller can draw: at least one position, every position present with a finite longitude and
-     * latitude. Jackson binds {@code "coordinates": null}, a {@code null} position and a quoted {@code "NaN"} without
-     * complaint, so the answer is checked like every other number the server sends.
-     */
-    private static LineString requireUsable(LineString route) throws RoutingException {
-        List<LngLatAlt> positions = route == null ? null : route.getCoordinates();
-        if (positions == null || positions.isEmpty()) {
-            throw new RoutingException("Routing service response route geometry has no coordinates");
-        }
-        for (int i = 0; i < positions.size(); i++) {
-            LngLatAlt position = positions.get(i);
-            if (position == null || !Double.isFinite(position.getLongitude())
-                    || !Double.isFinite(position.getLatitude())) {
-                throw new RoutingException("Routing service response route geometry position " + i
-                        + " is not a pair of finite numbers");
-            }
-        }
-        return route;
     }
 
     /**
