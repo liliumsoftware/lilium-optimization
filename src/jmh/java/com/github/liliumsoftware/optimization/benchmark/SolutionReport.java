@@ -152,7 +152,7 @@ public final class SolutionReport {
         return plans;
     }
 
-    private static String digest(List<TestPlan> plans) {
+    static String digest(List<TestPlan> plans) {
         StringBuilder text = new StringBuilder();
         for (TestPlan plan : plans) {
             text.append(plan.getCode()).append('|').append(plan.getTrackable()).append('|');

@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-
 package com.github.liliumsoftware.optimization.benchmark;
 
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
@@ -164,21 +163,9 @@ public final class GateCountReport {
         }
 
         @Override
-        public boolean assignGreedy(List<TestPlan> otherPlans, List<TestPlan> plans) {
-            calls.incrementAndGet();
-            return super.assignGreedy(otherPlans, plans);
-        }
-
-        @Override
         public boolean assign(List<TestPlan> plans, TestPlan plan) {
             calls.incrementAndGet();
             return super.assign(plans, plan);
-        }
-
-        @Override
-        public boolean assignAndExchange(List<TestPlan> plans) {
-            calls.incrementAndGet();
-            return super.assignAndExchange(plans);
         }
 
         @Override
@@ -189,6 +176,18 @@ public final class GateCountReport {
         @Override
         protected boolean assign(TestPlan plan, List<TestTrackable> trackables) {
             return CapacityRules.assign(plan, trackables);
+        }
+
+        @Override
+        public boolean assignGreedy(List<TestPlan> otherPlans, List<TestPlan> plans) {
+            calls.incrementAndGet();
+            return super.assignGreedy(otherPlans, plans);
+        }
+
+        @Override
+        public boolean assignAndExchange(List<TestPlan> plans) {
+            calls.incrementAndGet();
+            return super.assignAndExchange(plans);
         }
 
         @Override
