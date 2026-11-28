@@ -41,12 +41,13 @@ import java.util.List;
  */
 public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPlan, TestNode> {
 
-    private FeasibilityChecker<TestPlan> routeFeasibility;
-
     private final TestNode destination;
+    private FeasibilityChecker<TestPlan> routeFeasibility;
     private TestPlan.Equality planEquality = TestPlan.Equality.VALUE;
     private boolean withoutOrigin;
     private boolean singleWalk;
+    private boolean loadVeto;
+    private int vetoes;
 
     public TestClarkeWright(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
@@ -95,6 +96,37 @@ public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPl
     public TestClarkeWright withoutOriginStops() {
         this.withoutOrigin = true;
         return this;
+    }
+
+    /**
+     * Vetoes a merge whose combined customer count exceeds the largest capacity of the whole fleet: the assignment
+     * (a unit fits when its capacity is at least the customer count, see {@link CapacityRules}) would refuse it anyway,
+     * so the result is identical and the refused attempts no longer copy the plan list and run the assignment.
+     */
+    public TestClarkeWright withLoadVeto() {
+        this.loadVeto = true;
+        return this;
+    }
+
+    /**
+     * How many merges the load veto refused (not thread-safe across a parallel λ/β sweep; use one grid point).
+     */
+    public int vetoes() {
+        return vetoes;
+    }
+
+    @Override
+    protected boolean isMergeable(TestPlan firstPlan, TestPlan secondPlan) {
+        if (!loadVeto) {
+            return true;
+        }
+        int largest = trackableAssignment.getTrackables().stream()
+                .mapToInt(unit -> ((TestTrackable) unit).getCapacity()).max().orElse(0);
+        if (firstPlan.getCustomerCount() + secondPlan.getCustomerCount() > largest) {
+            vetoes++;
+            return false;
+        }
+        return true;
     }
 
     /**

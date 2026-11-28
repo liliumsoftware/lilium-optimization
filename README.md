@@ -203,6 +203,8 @@ Or-opt moves a short segment within a route and checks its edge cost and feasibi
 
 Set <code>savingsNeighbors()</code> to a positive limit for a granular savings list. The default considers every pair.
 
+The Clarke-Wright <code>isMergeable(first, second)</code> hook can reject a pair before assigning the fleet.
+
 ## Package structure
 
 ```

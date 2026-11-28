@@ -91,6 +91,20 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
     protected final FeasibilityChecker<P> feasibilityChecker;
 
     /**
+     * Fills {@code estimates} with the costs of the three candidates of the pair {@code (i, j)}, in move order, or with
+     * {@link RouteEdgeSums#UNKNOWN} when there are no sums.
+     */
+    private static void estimate(RouteEdgeSums<?, ?> sums, int i, int j, int end, long[] estimates) {
+        if (sums == null) {
+            Arrays.fill(estimates, RouteEdgeSums.UNKNOWN);
+        } else {
+            estimates[0] = sums.reversal(i, j);
+            estimates[1] = sums.relocation(i, j, end, false);
+            estimates[2] = sums.relocation(i, j, end, true);
+        }
+    }
+
+    /**
      * Improves {@code plan} by reversal and relocation moves (see the class description) until a full pass accepts no
      * candidate, or until {@link #interrupt()} is observed.
      *
@@ -173,20 +187,6 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
             return null;
         }
         return RouteEdgeSums.of(costCalculation, plan, cost);
-    }
-
-    /**
-     * Fills {@code estimates} with the costs of the three candidates of the pair {@code (i, j)}, in move order, or with
-     * {@link RouteEdgeSums#UNKNOWN} when there are no sums.
-     */
-    private static void estimate(RouteEdgeSums<?, ?> sums, int i, int j, int end, long[] estimates) {
-        if (sums == null) {
-            Arrays.fill(estimates, RouteEdgeSums.UNKNOWN);
-        } else {
-            estimates[0] = sums.reversal(i, j);
-            estimates[1] = sums.relocation(i, j, end, false);
-            estimates[2] = sums.relocation(i, j, end, true);
-        }
     }
 
     /**

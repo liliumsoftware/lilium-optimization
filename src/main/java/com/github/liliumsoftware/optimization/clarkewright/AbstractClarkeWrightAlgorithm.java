@@ -115,8 +115,9 @@ import java.util.stream.Stream;
  * tolerate it; the sweep itself already calls them from parallel-stream worker threads.</p>
  *
  * <p><strong>Complexity.</strong> For n customers and m current routes: n(n − 1) savings per (λ, β) combination, built
- * and sorted in O(n² log n) time and O(n²) memory (two small objects per saving; every combination of the sweep holds
- * its own list while it runs). Each saving finds its two routes in O(1). A merge attempt copies all m plans and runs
+ * and sorted in O(n² log n) time and O(n²) memory (12 bytes per saving in primitive arrays, see {@link #getSavings};
+ * every combination of the sweep holds its own list while it runs), or O(n·k) savings when {@link #savingsNeighbors()}
+ * returns k &gt; 0. Each saving finds its two routes in O(1). A merge attempt copies all m plans and runs
  * one resource assignment; an accepted merge adds one local search (plus one for every route whose resource changed).
  * The walk makes at most n − 1 merges; refused attempts are bounded by the number of savings whose customers are still
  * route ends, and each retry pass revisits only the refused ones.
@@ -680,6 +681,28 @@ public abstract class AbstractClarkeWrightAlgorithm<P
     }
 
     /**
+     * A cheap veto asked for two routes the merge walk is about to join (the route ending at a saving's origin, then
+     * the route beginning at its destination), before the merged route is built, the plan list copied and the
+     * resources re-assigned — the expensive part of a merge attempt. A veto counts exactly as a refused assignment:
+     * the saving is tried again on a retry pass (see {@link #isRejectedSavingRetried()}).
+     *
+     * <p>The default accepts every pair. Override it with a check that is implied by the assignment, typically "the
+     * combined load fits the largest vehicle that is still available": then the veto only refuses merges the
+     * assignment would refuse as well, the result is identical, and on large instances most refused attempts no longer
+     * cost a copy of every plan and a run of the assignment (late in the walk most attempts are refused for capacity).
+     * A veto that refuses more than the assignment would changes the result. Called from the parallel λ/β workers, so
+     * it must be thread-safe; it must not modify the plans.
+     *
+     * @param firstPlan  the route that would come first in the merged route; not modified
+     * @param secondPlan the route that would come second; not modified
+     * @return {@code true} to build and try the merge, {@code false} to refuse it
+     * @since 3.2.0
+     */
+    protected boolean isMergeable(P firstPlan, P secondPlan) {
+        return true;
+    }
+
+    /**
      * The greedy merge core. Walks {@code savings} in list order (sorted best first by {@link #getSavings}), and then
      * again the savings whose merge the assignment refused, as long as a pass accepted a merge after a refusal
      * ({@link #isRejectedSavingRetried()}); for
@@ -851,96 +874,6 @@ public abstract class AbstractClarkeWrightAlgorithm<P
     }
 
     /**
-     * What became of one saving in the merge walk.
-     */
-    private enum Attempt {
-        /** Skipped: not mergeable, or no two distinct routes end and begin at its customers. */
-        SKIPPED,
-        /** The two routes exist but the merged plan set could not be assigned. */
-        REJECTED,
-        /** The two routes were merged. */
-        MERGED
-    }
-
-    /**
-     * The state of one merge walk: the plan list being merged, the indexes of the plans by their first and last
-     * customer (rebuilt only after an accepted merge, the only time a plan's ends can change) and the plans the local
-     * search has already returned.
-     */
-    private final class MergeWalk {
-
-        private final List<P> plans;
-        private final Predicate<List<P>> assignAll;
-        private final Map<String, P> byFirstCustomer = new HashMap<>();
-        private final Map<String, P> byLastCustomer = new HashMap<>();
-        /**
-         * The plans of the list the local search has already returned, each with the resource it held then.
-         */
-        private final Map<P, Object> optimized = new IdentityHashMap<>();
-
-        private MergeWalk(List<P> plans, Predicate<List<P>> assignAll) {
-            this.plans = plans;
-            this.assignAll = assignAll;
-            indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
-        }
-
-        private Attempt attempt(Saving saving) {
-            if (!isMergeable(saving)) {
-                log.trace("Saving not mergeable: {}", saving);
-                return Attempt.SKIPPED;
-            }
-            P firstPlan = byLastCustomer.get(saving.origin().getCode());
-            P secondPlan = byFirstCustomer.get(saving.destination().getCode());
-            if (firstPlan == null || secondPlan == null || firstPlan == secondPlan) {
-                // a plan that both begins with the destination and ends with the origin would be merged with itself
-                log.trace("There is no route with start / end matching saving : {}. saving ignored", saving);
-                return Attempt.SKIPPED;
-            }
-            log.trace("Trying to merge based on saving: {}", saving);
-            List<N> newNodes = new ArrayList<>();
-            // The merged route starts where the first route starts and ends where the second one ends; either
-            // depot stop may be missing (see Planable), and with routes of different shapes the other route's stop
-            // is kept rather than dropped. Appending a missing stop unconditionally would splice in null.
-            N mergedOrigin = firstPlan.getOrigin() != null ? firstPlan.getOrigin() : secondPlan.getOrigin();
-            if (mergedOrigin != null) {
-                newNodes.add(mergedOrigin);
-            }
-            newNodes.addAll(firstPlan.getCustomers());
-            newNodes.addAll(secondPlan.getCustomers());
-            N mergedDestination = secondPlan.getDestination() != null ? secondPlan.getDestination()
-                    : firstPlan.getDestination();
-            if (mergedDestination != null) {
-                newNodes.add(mergedDestination);
-            }
-            P newPlan = getNewPlan(firstPlan, newNodes);
-            List<P> tempPlans = new PlanMerger<>(plans, firstPlan, secondPlan, newPlan).merge();
-            // by identity: newPlan usually keeps the first plan's code, and plans may compare by code
-            List<P> mergedPlans = tempPlans.stream()
-                    .filter(p -> p.getTrackable() != null || p == newPlan).collect(Collectors.toList());
-            if (!assignAll.test(mergedPlans)) {
-                log.trace("Merging plans failed");
-                return Attempt.REJECTED;
-            }
-            if (!changedRoutesFeasible(plans, tempPlans, firstPlan, secondPlan, newPlan)) {
-                log.trace("Merged plans rejected by isRouteFeasible");
-                return Attempt.REJECTED;
-            }
-            Set<P> carriedOver = carriedOver(plans, tempPlans, firstPlan, secondPlan, newPlan, optimized);
-            plans.clear();
-            mergedPlans.replaceAll(p -> carriedOver.contains(p) ? p : localSearchAlgorithm.apply(p));
-            optimized.clear();
-            for (P plan : mergedPlans) {
-                optimized.put(plan, plan.getTrackable());
-            }
-            plans.addAll(tempPlans.stream().filter(p -> p.getTrackable() == null && p != newPlan).toList());
-            plans.addAll(mergedPlans);
-            indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
-            log.trace("Merged plan: {}", newPlan);
-            return Attempt.MERGED;
-        }
-    }
-
-    /**
      * The copies in {@code copies} that need no local search after an accepted merge: the copy holds a resource, its
      * source is a plan the local search returned earlier in this walk, and {@link #needsLocalSearch} does not ask for
      * another run. {@code copies} lists the copies of {@code sources} in source order, without the two merged plans
@@ -1092,9 +1025,11 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * <p>Memory and sorting drop from n(n − 1) savings to at most 2·n·k, i.e. O(n·k) instead of O(n²), and the merge
      * walk has correspondingly fewer savings to try; finding the neighbours scans each customer's ranking until
      * {@code k} customers of its pool are found, O(n) per customer in the worst case (many zones), O(k) typically.
-     * <strong>This changes the result</strong>: two routes whose end customers are not neighbours are never merged,
-     * so a small {@code k} may leave more routes than the fleet has and lose customers in the final assignment pass,
-     * or cost more. Values below {@code 0} are treated as {@code 0}. Asked once per savings computation, from the
+     * <strong>This changes the result</strong>: two routes whose end customers are not neighbours are never merged, so
+     * a small {@code k} may leave more routes than the fleet has and lose customers in the final assignment pass, or
+     * cost more. It suits many short routes with spare vehicles; with a few long routes (hundreds of customers per
+     * vehicle) most late merges join far-apart route ends, and {@code k = 20} was measured to leave 12 to 19 % of the
+     * customers unserved. Values below {@code 0} are treated as {@code 0}. Asked once per savings computation, from the
      * parallel λ/β workers, so it must be thread-safe.
      *
      * @return the number of nearest customers per customer, or {@code 0} for all pairs
@@ -1376,5 +1311,100 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * @return the merged plan, a new object
      */
     protected abstract P getNewPlan(P plan, List<N> nodes);
+
+    /**
+     * What became of one saving in the merge walk.
+     */
+    private enum Attempt {
+        /** Skipped: not mergeable, or no two distinct routes end and begin at its customers. */
+        SKIPPED,
+        /** The two routes exist but the merged plan set could not be assigned. */
+        REJECTED,
+        /** The two routes were merged. */
+        MERGED
+    }
+
+    /**
+     * The state of one merge walk: the plan list being merged, the indexes of the plans by their first and last
+     * customer (rebuilt only after an accepted merge, the only time a plan's ends can change) and the plans the local
+     * search has already returned.
+     */
+    private final class MergeWalk {
+
+        private final List<P> plans;
+        private final Predicate<List<P>> assignAll;
+        private final Map<String, P> byFirstCustomer = new HashMap<>();
+        private final Map<String, P> byLastCustomer = new HashMap<>();
+        /**
+         * The plans of the list the local search has already returned, each with the resource it held then.
+         */
+        private final Map<P, Object> optimized = new IdentityHashMap<>();
+
+        private MergeWalk(List<P> plans, Predicate<List<P>> assignAll) {
+            this.plans = plans;
+            this.assignAll = assignAll;
+            indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
+        }
+
+        private Attempt attempt(Saving saving) {
+            if (!isMergeable(saving)) {
+                log.trace("Saving not mergeable: {}", saving);
+                return Attempt.SKIPPED;
+            }
+            P firstPlan = byLastCustomer.get(saving.origin().getCode());
+            P secondPlan = byFirstCustomer.get(saving.destination().getCode());
+            if (firstPlan == null || secondPlan == null || firstPlan == secondPlan) {
+                // a plan that both begins with the destination and ends with the origin would be merged with itself
+                log.trace("There is no route with start / end matching saving : {}. saving ignored", saving);
+                return Attempt.SKIPPED;
+            }
+            if (!isMergeable(firstPlan, secondPlan)) {
+                // vetoed like a refused assignment, so a retry pass treats it exactly as one
+                log.trace("Merge vetoed before assignment: {}", saving);
+                return Attempt.REJECTED;
+            }
+            log.trace("Trying to merge based on saving: {}", saving);
+            List<N> newNodes = new ArrayList<>();
+            // The merged route starts where the first route starts and ends where the second one ends; either
+            // depot stop may be missing (see Planable), and with routes of different shapes the other route's stop
+            // is kept rather than dropped. Appending a missing stop unconditionally would splice in null.
+            N mergedOrigin = firstPlan.getOrigin() != null ? firstPlan.getOrigin() : secondPlan.getOrigin();
+            if (mergedOrigin != null) {
+                newNodes.add(mergedOrigin);
+            }
+            newNodes.addAll(firstPlan.getCustomers());
+            newNodes.addAll(secondPlan.getCustomers());
+            N mergedDestination = secondPlan.getDestination() != null ? secondPlan.getDestination()
+                    : firstPlan.getDestination();
+            if (mergedDestination != null) {
+                newNodes.add(mergedDestination);
+            }
+            P newPlan = getNewPlan(firstPlan, newNodes);
+            List<P> tempPlans = new PlanMerger<>(plans, firstPlan, secondPlan, newPlan).merge();
+            // by identity: newPlan usually keeps the first plan's code, and plans may compare by code
+            List<P> mergedPlans = tempPlans.stream()
+                    .filter(p -> p.getTrackable() != null || p == newPlan).collect(Collectors.toList());
+            if (!assignAll.test(mergedPlans)) {
+                log.trace("Merging plans failed");
+                return Attempt.REJECTED;
+            }
+            if (!changedRoutesFeasible(plans, tempPlans, firstPlan, secondPlan, newPlan)) {
+                log.trace("Merged plans rejected by isRouteFeasible");
+                return Attempt.REJECTED;
+            }
+            Set<P> carriedOver = carriedOver(plans, tempPlans, firstPlan, secondPlan, newPlan, optimized);
+            plans.clear();
+            mergedPlans.replaceAll(p -> carriedOver.contains(p) ? p : localSearchAlgorithm.apply(p));
+            optimized.clear();
+            for (P plan : mergedPlans) {
+                optimized.put(plan, plan.getTrackable());
+            }
+            plans.addAll(tempPlans.stream().filter(p -> p.getTrackable() == null && p != newPlan).toList());
+            plans.addAll(mergedPlans);
+            indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
+            log.trace("Merged plan: {}", newPlan);
+            return Attempt.MERGED;
+        }
+    }
 
 }
