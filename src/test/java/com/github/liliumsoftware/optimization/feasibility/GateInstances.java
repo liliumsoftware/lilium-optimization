@@ -265,6 +265,23 @@ final class GateInstances {
     }
 
     /**
+     * One operation under test, run with or without the gate.
+     */
+    @FunctionalInterface
+    interface Operation {
+
+        /**
+         * Runs the operation on a fresh copy of the instance's input.
+         *
+         * @param instance the instance
+         * @param gate     whether the rule is wired into the route gate
+         * @param closed   whether the routes are closed (selects the 2-opt variant)
+         * @return the result
+         */
+        List<TestPlan> run(Instance instance, boolean gate, boolean closed);
+    }
+
+    /**
      * One improvement instance: the problem, its cost model, the assigned input plans and the rule they satisfy.
      *
      * @param problem     the customers, depot and fleet
@@ -299,23 +316,6 @@ final class GateInstances {
         Instance withRule(RouteRule newRule) {
             return new Instance(problem, calculation, plans, newRule);
         }
-    }
-
-    /**
-     * One operation under test, run with or without the gate.
-     */
-    @FunctionalInterface
-    interface Operation {
-
-        /**
-         * Runs the operation on a fresh copy of the instance's input.
-         *
-         * @param instance the instance
-         * @param gate     whether the rule is wired into the route gate
-         * @param closed   whether the routes are closed (selects the 2-opt variant)
-         * @return the result
-         */
-        List<TestPlan> run(Instance instance, boolean gate, boolean closed);
     }
 
 }

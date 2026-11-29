@@ -75,6 +75,58 @@ class TrackableAssignmentAugmentingPathTest {
         return new ArrayList<>(List.of(plan("pX", 1), plan("pY", 2), plan("pZ", 3)));
     }
 
+    /**
+     * Whether every plan of {@code plans} can get its own unit of {@code pool}, by exhaustive search.
+     */
+    private static boolean perfectMatchingExists(CompatibilityAssignment assignment, List<TestPlan> plans,
+            List<TestTrackable> pool) {
+        return extend(assignment, plans, pool, 0, new boolean[pool.size()]);
+    }
+
+    private static boolean extend(CompatibilityAssignment assignment, List<TestPlan> plans, List<TestTrackable> pool,
+            int plan, boolean[] used) {
+        if (plan == plans.size()) {
+            return true;
+        }
+        for (int u = 0; u < pool.size(); u++) {
+            if (!used[u] && assignment.fits(plans.get(plan), pool.get(u))) {
+                used[u] = true;
+                boolean found = extend(assignment, plans, pool, plan + 1, used);
+                used[u] = false;
+                if (found) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void assertCompleteAndValid(CompatibilityAssignment assignment, List<TestPlan> plans,
+            List<TestTrackable> pool, String what) {
+        Set<TestTrackable> taken = Collections.newSetFromMap(new IdentityHashMap<>());
+        List<TestTrackable> seen = new ArrayList<>();
+        for (TestPlan plan : plans) {
+            TestTrackable unit = plan.getTrackable();
+            assertThat(unit).as("%s: %s holds a unit", what, plan.getCode()).isNotNull();
+            assertThat(pool).as("%s: %s holds a unit of the pool", what, plan.getCode()).contains(unit);
+            assertThat(assignment.fits(plan, unit)).as("%s: %s accepts %s", what, plan.getCode(), unit).isTrue();
+            assertThat(seen).as("%s: %s booked twice", what, unit).doesNotContain(unit);
+            seen.add(unit);
+            taken.add(unit);
+        }
+    }
+
+    private static boolean run(int entry, CompatibilityAssignment assignment, List<TestPlan> plans) {
+        return switch (entry) {
+            case 0 -> assignment.assign(plans);
+            case 1 -> assignment.assign(new ArrayList<>(), plans);
+            case 2 -> assignment.assignAndExchange(plans);
+            default -> assignment.assignWithTrackables(plans, assignment.getTrackables());
+        };
+    }
+
+    // ---------------------------------------------------------------- random structures against an oracle
+
     @Test
     void theAuditorsInstanceDefeatsRelocateButNotTheMatching() {
         List<TestPlan> byDefault = auditorsPlans();
@@ -134,104 +186,6 @@ class TrackableAssignmentAugmentingPathTest {
 
         assertThat(units(matched)).containsExactlyElementsOf(units(byDefault));
         assertThat(augmenting.hookCalls()).isEqualTo(plain.hookCalls());
-    }
-
-    // ---------------------------------------------------------------- random structures against an oracle
-
-    /**
-     * A seeded random instance: plans P0.., units U0.. (capacity 1, unused), a random relation and a random preference
-     * order over the units.
-     */
-    private record Instance(int plans, List<TestTrackable> fleet, boolean[][] accepts, int[] rank) {
-
-        static Instance random(Random random) {
-            int plans = 1 + random.nextInt(6);
-            int units = 1 + random.nextInt(7);
-            List<TestTrackable> fleet = new ArrayList<>();
-            for (int u = 0; u < units; u++) {
-                fleet.add(new TestTrackable("U" + u, 1));
-            }
-            double density = 0.2 + 0.6 * random.nextDouble();
-            boolean[][] accepts = new boolean[plans][units];
-            for (boolean[] row : accepts) {
-                for (int u = 0; u < units; u++) {
-                    row[u] = random.nextDouble() < density;
-                }
-            }
-            int[] rank = new int[units];
-            List<Integer> order = new ArrayList<>();
-            for (int u = 0; u < units; u++) {
-                order.add(u);
-            }
-            Collections.shuffle(order, random);
-            for (int position = 0; position < units; position++) {
-                rank[order.get(position)] = position;
-            }
-            return new Instance(plans, fleet, accepts, rank);
-        }
-
-        CompatibilityAssignment assignment(boolean augmentingPaths) {
-            return new CompatibilityAssignment(fleet, (plan, unit) -> accepts[index(plan.getCode())][index(
-                    unit.getCode())], Comparator.comparingInt(unit -> rank[index(unit.getCode())]), augmentingPaths);
-        }
-
-        /**
-         * Fresh plans; every plan holds a stale unit from before the call, which the entry points must ignore.
-         */
-        List<TestPlan> plans(CompatibilityAssignment assignment) {
-            List<TestPlan> result = new ArrayList<>();
-            for (int p = 0; p < plans; p++) {
-                TestPlan plan = plan("P" + p, 0);
-                plan.setTrackable(assignment.getTrackables().get(p % fleet.size()));
-                result.add(plan);
-            }
-            return result;
-        }
-
-        private static int index(String code) {
-            return Integer.parseInt(code.substring(1));
-        }
-    }
-
-    /**
-     * Whether every plan of {@code plans} can get its own unit of {@code pool}, by exhaustive search.
-     */
-    private static boolean perfectMatchingExists(CompatibilityAssignment assignment, List<TestPlan> plans,
-            List<TestTrackable> pool) {
-        return extend(assignment, plans, pool, 0, new boolean[pool.size()]);
-    }
-
-    private static boolean extend(CompatibilityAssignment assignment, List<TestPlan> plans, List<TestTrackable> pool,
-            int plan, boolean[] used) {
-        if (plan == plans.size()) {
-            return true;
-        }
-        for (int u = 0; u < pool.size(); u++) {
-            if (!used[u] && assignment.fits(plans.get(plan), pool.get(u))) {
-                used[u] = true;
-                boolean found = extend(assignment, plans, pool, plan + 1, used);
-                used[u] = false;
-                if (found) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    private static void assertCompleteAndValid(CompatibilityAssignment assignment, List<TestPlan> plans,
-            List<TestTrackable> pool, String what) {
-        Set<TestTrackable> taken = Collections.newSetFromMap(new IdentityHashMap<>());
-        List<TestTrackable> seen = new ArrayList<>();
-        for (TestPlan plan : plans) {
-            TestTrackable unit = plan.getTrackable();
-            assertThat(unit).as("%s: %s holds a unit", what, plan.getCode()).isNotNull();
-            assertThat(pool).as("%s: %s holds a unit of the pool", what, plan.getCode()).contains(unit);
-            assertThat(assignment.fits(plan, unit)).as("%s: %s accepts %s", what, plan.getCode(), unit).isTrue();
-            assertThat(seen).as("%s: %s booked twice", what, unit).doesNotContain(unit);
-            seen.add(unit);
-            taken.add(unit);
-        }
     }
 
     @Test
@@ -324,15 +278,6 @@ class TrackableAssignmentAugmentingPathTest {
         assertThat(compared).isGreaterThan(200);
     }
 
-    private static boolean run(int entry, CompatibilityAssignment assignment, List<TestPlan> plans) {
-        return switch (entry) {
-            case 0 -> assignment.assign(plans);
-            case 1 -> assignment.assign(new ArrayList<>(), plans);
-            case 2 -> assignment.assignAndExchange(plans);
-            default -> assignment.assignWithTrackables(plans, assignment.getTrackables());
-        };
-    }
-
     @Test
     void probesRunOnCopiesOncePerPairAndOnlyChangedPlansAreReassigned() {
         // pX keeps nothing it had: it starts on U1 and moves to U3; pY moves U2 -> U1; pZ is new. Every probe is on a
@@ -378,8 +323,6 @@ class TrackableAssignmentAugmentingPathTest {
         assertThat(assignment.unitCalls()).noneMatch(call -> call.plan() == holder);
     }
 
-    // ---------------------------------------------------------------- withheld units
-
     @Test
     void unitsHeldByOtherPlansStayOutOfReachEvenWhenTheyWouldCompleteTheAssignment() {
         // Without the other plan's U1 the auditor's plans cannot all be assigned (pZ needs U2, pY then needs U1).
@@ -392,6 +335,8 @@ class TrackableAssignmentAugmentingPathTest {
         assertThat(assignment.assignGreedy(List.of(other), auditorsPlans())).isFalse();
         assertThat(plans).noneMatch(p -> assignment.getTrackables().getFirst().equals(p.getTrackable()));
     }
+
+    // ---------------------------------------------------------------- withheld units
 
     @Test
     void idleUnitsWithheldByAZoneGroupListStayOutOfReach() {
@@ -443,6 +388,61 @@ class TrackableAssignmentAugmentingPathTest {
         List<TestPlan> same = new ArrayList<>(List.of(plan("pX", 1), plan("pY", 2), plan("pZ", 3)));
         assertThat(whole.assign(same)).isTrue();
         assertThat(units(same)).containsExactly("pX=U1#0", "pY=R2#0", "pZ=R3#0");
+    }
+
+    /**
+     * A seeded random instance: plans P0.., units U0.. (capacity 1, unused), a random relation and a random preference
+     * order over the units.
+     */
+    private record Instance(int plans, List<TestTrackable> fleet, boolean[][] accepts, int[] rank) {
+
+        static Instance random(Random random) {
+            int plans = 1 + random.nextInt(6);
+            int units = 1 + random.nextInt(7);
+            List<TestTrackable> fleet = new ArrayList<>();
+            for (int u = 0; u < units; u++) {
+                fleet.add(new TestTrackable("U" + u, 1));
+            }
+            double density = 0.2 + 0.6 * random.nextDouble();
+            boolean[][] accepts = new boolean[plans][units];
+            for (boolean[] row : accepts) {
+                for (int u = 0; u < units; u++) {
+                    row[u] = random.nextDouble() < density;
+                }
+            }
+            int[] rank = new int[units];
+            List<Integer> order = new ArrayList<>();
+            for (int u = 0; u < units; u++) {
+                order.add(u);
+            }
+            Collections.shuffle(order, random);
+            for (int position = 0; position < units; position++) {
+                rank[order.get(position)] = position;
+            }
+            return new Instance(plans, fleet, accepts, rank);
+        }
+
+        private static int index(String code) {
+            return Integer.parseInt(code.substring(1));
+        }
+
+        CompatibilityAssignment assignment(boolean augmentingPaths) {
+            return new CompatibilityAssignment(fleet, (plan, unit) -> accepts[index(plan.getCode())][index(
+                    unit.getCode())], Comparator.comparingInt(unit -> rank[index(unit.getCode())]), augmentingPaths);
+        }
+
+        /**
+         * Fresh plans; every plan holds a stale unit from before the call, which the entry points must ignore.
+         */
+        List<TestPlan> plans(CompatibilityAssignment assignment) {
+            List<TestPlan> result = new ArrayList<>();
+            for (int p = 0; p < plans; p++) {
+                TestPlan plan = plan("P" + p, 0);
+                plan.setTrackable(assignment.getTrackables().get(p % fleet.size()));
+                result.add(plan);
+            }
+            return result;
+        }
     }
 
 }

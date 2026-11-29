@@ -29,6 +29,7 @@ import com.github.liliumsoftware.optimization.support.TestTwoOpt;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -194,6 +195,11 @@ class BaseAlgorithmRunnerTest {
     void aWallClockBudgetAlreadyExhaustedInterruptsImmediately() {
         CancelSpyLocalSearch localSearch = new CancelSpyLocalSearch();
         TestRunner runner = runner(List.of(localSearch));
+        // "more than the budget has elapsed": wait for the clock to tick past the start, whatever its resolution
+        // (a native image's clock can be coarser than the JVM's)
+        while (!Instant.now().isAfter(runner.startInstant)) {
+            Thread.onSpinWait();
+        }
 
         runner.interrupt(Duration.ZERO);
 

@@ -60,6 +60,14 @@ class KMedoidsAlgorithmTest {
     private final TestNode east2 = TestNode.customer("E2", 110, 5, 1);
     private final TestNode east3 = TestNode.customer("E3", 105, -5, 1);
 
+    /**
+     * Every plan as {@code code:customer-customer-…} in route order, so a result is pinned exactly.
+     */
+    private static List<String> clusters(List<TestPlan> plans) {
+        return plans.stream().map(plan -> plan.getCode() + ":" + plan.getCustomers().stream()
+                .map(TestNode::getCode).collect(Collectors.joining("-"))).toList();
+    }
+
     private List<TestNode> allCustomers() {
         return List.of(west1, west2, west3, east1, east2, east3);
     }
@@ -87,14 +95,6 @@ class KMedoidsAlgorithmTest {
         nodes.add(origin);
         nodes.addAll(List.of(customers));
         return new TestPlan(code, nodes);
-    }
-
-    /**
-     * Every plan as {@code code:customer-customer-…} in route order, so a result is pinned exactly.
-     */
-    private static List<String> clusters(List<TestPlan> plans) {
-        return plans.stream().map(plan -> plan.getCode() + ":" + plan.getCustomers().stream()
-                .map(TestNode::getCode).collect(Collectors.joining("-"))).toList();
     }
 
     @Test

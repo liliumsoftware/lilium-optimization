@@ -287,7 +287,7 @@ public final class AssignmentReport {
      * What one run produced.
      */
     private record Result(long calls, long successes, int served, int routes, long cost, long hooks,
-            long secondPasses, double ms, long bytes, boolean valid) {
+                          long secondPasses, double ms, long bytes, boolean valid) {
     }
 
     /**

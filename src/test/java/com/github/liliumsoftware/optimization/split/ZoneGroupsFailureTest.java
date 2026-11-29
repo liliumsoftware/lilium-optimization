@@ -64,14 +64,6 @@ class ZoneGroupsFailureTest {
             new TestTrackable("Y", 5)));
     private final List<TestPlan> plans = new ArrayList<>();
 
-    @BeforeEach
-    void twoIsolatedGroups() {
-        for (String zone : List.of("Z1", "Z2")) {
-            plans.add(new TestPlan("p" + zone, List.of(origin, TestNode.customer("c" + zone, zone, 10, 0, 1)), zone));
-        }
-        assertThat(assignment.assign(plans)).isTrue();
-    }
-
     private static boolean await(CountDownLatch latch, long millis) {
         try {
             return latch.await(millis, TimeUnit.MILLISECONDS);
@@ -86,6 +78,14 @@ class ZoneGroupsFailureTest {
             throw error;
         }
         throw (RuntimeException) failure;
+    }
+
+    @BeforeEach
+    void twoIsolatedGroups() {
+        for (String zone : List.of("Z1", "Z2")) {
+            plans.add(new TestPlan("p" + zone, List.of(origin, TestNode.customer("c" + zone, zone, 10, 0, 1)), zone));
+        }
+        assertThat(assignment.assign(plans)).isTrue();
     }
 
     @Test

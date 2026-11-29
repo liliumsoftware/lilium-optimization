@@ -72,6 +72,23 @@ class ClarkeWrightSingleGridPointTest {
         return new ZoneSweepSpy(calculation, problem.assignment(), lambdas, betas, forcedChoice);
     }
 
+    /**
+     * Compares the construction with the one combination {@code only} to a construction that sweeps
+     * {@code widerLambdas} in every zone but is made to choose {@code only} each time.
+     */
+    private static void assertSameAsForcedSweep(Problems.Problem problem, List<Double> lambdas, List<Double> betas,
+            List<Double> widerLambdas, LambdaBeta only) {
+        ZoneSweepSpy single = construction(problem, lambdas, betas, null);
+        ZoneSweepSpy swept = construction(problem, widerLambdas, betas, only);
+
+        List<TestPlan> plans = single.plan(problem.origin(), problem.customers());
+        List<TestPlan> sweptPlans = swept.plan(problem.origin(), problem.customers());
+
+        assertThat(swept.sweeps).as("the reference really swept every zone").hasValue(ZONES);
+        assertThat(single.sweeps).hasValue(0);
+        assertThat(plans).as("%s with %s", problem.name(), only).hasSizeGreaterThan(ZONES).isEqualTo(sweptPlans);
+    }
+
     @Test
     void aSingleCombinationSkipsTheSweepOfEveryZone() {
         Problems.Problem problem = zoned(1);
@@ -102,23 +119,6 @@ class ClarkeWrightSingleGridPointTest {
             assertSameAsForcedSweep(problem, List.of(0.9), List.of(0.5), List.of(0.9, 1.6),
                     new LambdaBeta(0.9, 0.5));
         }
-    }
-
-    /**
-     * Compares the construction with the one combination {@code only} to a construction that sweeps
-     * {@code widerLambdas} in every zone but is made to choose {@code only} each time.
-     */
-    private static void assertSameAsForcedSweep(Problems.Problem problem, List<Double> lambdas, List<Double> betas,
-            List<Double> widerLambdas, LambdaBeta only) {
-        ZoneSweepSpy single = construction(problem, lambdas, betas, null);
-        ZoneSweepSpy swept = construction(problem, widerLambdas, betas, only);
-
-        List<TestPlan> plans = single.plan(problem.origin(), problem.customers());
-        List<TestPlan> sweptPlans = swept.plan(problem.origin(), problem.customers());
-
-        assertThat(swept.sweeps).as("the reference really swept every zone").hasValue(ZONES);
-        assertThat(single.sweeps).hasValue(0);
-        assertThat(plans).as("%s with %s", problem.name(), only).hasSizeGreaterThan(ZONES).isEqualTo(sweptPlans);
     }
 
     /**

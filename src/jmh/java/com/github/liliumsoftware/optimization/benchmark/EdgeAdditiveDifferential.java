@@ -97,7 +97,8 @@ public final class EdgeAdditiveDifferential {
                         int served = PlanInvariants.customersOf(deltaPlans).size();
                         long cost = PlanInvariants.referenceTotalCost(deltaPlans);
                         System.out.printf(Locale.ROOT, "RUN %-14s n=%-4d seed=%-3d %-18s served=%-4d routes=%-3d"
-                                + " cost=%-9d %s%n", kind, n, seed, algorithm.getKey(), served, deltaPlans.size(),
+                                        + " cost=%-9d %s%n", kind, n, seed, algorithm.getKey(), served,
+                                deltaPlans.size(),
                                 cost, deltaDigest);
                         double[] total = totals.computeIfAbsent(kind + " n=" + n + " " + algorithm.getKey(),
                                 key -> new double[3]);

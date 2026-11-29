@@ -44,6 +44,20 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ConstraintCapacityTest extends ConstraintSweepTest {
 
+    private static long kMedoidsMissing(ConstraintInstances.Instance instance,
+            ConstraintChecker<TestPlan> insertionChecker) {
+        MatrixCostCalculation calculation = instance.calculation();
+        List<TestPlan> result = new TestKMedoids(calculation,
+                ConstraintAssignment.forPlans(instance.fleet(), instance.model(), ConstraintAssignment.Scope.UNIT),
+                new TestInsertion(calculation, insertionChecker, false))
+                .withRouteFeasibility(ConstraintChecker.forPlans(instance.model()))
+                .apply(instance.origin(), List.of(), instance.input());
+        instance.model().assertSatisfied(result);
+        PlanInvariants.assertTrackablesAreDistinct(result);
+        PlanInvariants.assertNoDuplicateCustomers(result);
+        return instance.customers().size() - PlanInvariants.customersOf(result).size();
+    }
+
     @Override
     ConstraintInstances.Kind kind() {
         return ConstraintInstances.Kind.CAPACITY;
@@ -94,20 +108,6 @@ class ConstraintCapacityTest extends ConstraintSweepTest {
             }
         }
         assertThat(missingAnyUnit).isLessThan(missingExact);
-    }
-
-    private static long kMedoidsMissing(ConstraintInstances.Instance instance,
-            ConstraintChecker<TestPlan> insertionChecker) {
-        MatrixCostCalculation calculation = instance.calculation();
-        List<TestPlan> result = new TestKMedoids(calculation,
-                ConstraintAssignment.forPlans(instance.fleet(), instance.model(), ConstraintAssignment.Scope.UNIT),
-                new TestInsertion(calculation, insertionChecker, false))
-                .withRouteFeasibility(ConstraintChecker.forPlans(instance.model()))
-                .apply(instance.origin(), List.of(), instance.input());
-        instance.model().assertSatisfied(result);
-        PlanInvariants.assertTrackablesAreDistinct(result);
-        PlanInvariants.assertNoDuplicateCustomers(result);
-        return instance.customers().size() - PlanInvariants.customersOf(result).size();
     }
 
 }

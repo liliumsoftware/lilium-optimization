@@ -50,29 +50,6 @@ class ExactSolverTest {
         return new MatrixOracle(nodes, costs);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = Family.class, names = {"UNIFORM", "CLUSTERED", "GEOGRAPHICAL", "ASYMMETRIC", "SPARE"})
-    void agreesWithThePartitionOracleOnHomogeneousFleets(Family family) {
-        for (long seed = 1; seed <= 6; seed++) {
-            BenchmarkInstance instance = InstanceFamilies.generate(family, seed, 7);
-            int capacity = instance.fleet().getFirst().getCapacity();
-
-            assertThat(ExactSolver.optimum(instance)).as("%s", instance.name())
-                    .isEqualTo(oracle(instance).cheapestPartition(instance.origin(), instance.customers(),
-                            instance.destination(), instance.fleet().size(), capacity));
-        }
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = Family.class, names = {"MIXED", "DEMAND", "TIGHT"})
-    void agreesWithFullEnumerationOnHeterogeneousAndDemandFleets(Family family) {
-        for (long seed = 1; seed <= 4; seed++) {
-            BenchmarkInstance instance = InstanceFamilies.generate(family, seed, 5);
-
-            assertThat(ExactSolver.optimum(instance)).as("%s", instance.name()).isEqualTo(enumerate(instance));
-        }
-    }
-
     /**
      * Every assignment of customers to vehicles (vehicle count ^ customer count), each route in its cheapest order.
      */
@@ -122,6 +99,29 @@ class ExactSolverTest {
             }
         }
         return best;
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Family.class, names = {"UNIFORM", "CLUSTERED", "GEOGRAPHICAL", "ASYMMETRIC", "SPARE"})
+    void agreesWithThePartitionOracleOnHomogeneousFleets(Family family) {
+        for (long seed = 1; seed <= 6; seed++) {
+            BenchmarkInstance instance = InstanceFamilies.generate(family, seed, 7);
+            int capacity = instance.fleet().getFirst().getCapacity();
+
+            assertThat(ExactSolver.optimum(instance)).as("%s", instance.name())
+                    .isEqualTo(oracle(instance).cheapestPartition(instance.origin(), instance.customers(),
+                            instance.destination(), instance.fleet().size(), capacity));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Family.class, names = {"MIXED", "DEMAND", "TIGHT"})
+    void agreesWithFullEnumerationOnHeterogeneousAndDemandFleets(Family family) {
+        for (long seed = 1; seed <= 4; seed++) {
+            BenchmarkInstance instance = InstanceFamilies.generate(family, seed, 5);
+
+            assertThat(ExactSolver.optimum(instance)).as("%s", instance.name()).isEqualTo(enumerate(instance));
+        }
     }
 
     @Test

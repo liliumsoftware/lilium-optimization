@@ -146,7 +146,7 @@ public final class NewOperatorsReport {
                     for (var entry : sums.entrySet()) {
                         double[] s = entry.getValue();
                         out(print).printf(Locale.ROOT, "| %s | %d | %s | %s | %.0f | %+.2f %% | %.1f | %.0f | %.0f |"
-                                + " %.0f |%n", kind, n, additive, entry.getKey(), s[0] / seeds,
+                                        + " %.0f |%n", kind, n, additive, entry.getKey(), s[0] / seeds,
                                 100 * (s[0] / seeds - meanStart) / meanStart, s[1] / seeds, s[2] / seeds,
                                 s[3] / seeds, s[4] / seeds);
                     }

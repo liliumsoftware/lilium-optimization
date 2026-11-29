@@ -249,15 +249,6 @@ public final class InstanceFamilies {
         UNIFORM, CLUSTERED, GEOGRAPHICAL, ASYMMETRIC, TIGHT, SPARE, MIXED, DEMAND, LONG_ROUTES;
 
         /**
-         * The label used in reports and on the command line: the lower-case name with {@code -} for {@code _}.
-         *
-         * @return the label
-         */
-        public String label() {
-            return name().toLowerCase(Locale.ROOT).replace('_', '-');
-        }
-
-        /**
          * The family with the given label.
          *
          * @param label a label as returned by {@link #label()}
@@ -270,6 +261,15 @@ public final class InstanceFamilies {
                 }
             }
             throw new IllegalArgumentException("Unknown family " + label);
+        }
+
+        /**
+         * The label used in reports and on the command line: the lower-case name with {@code -} for {@code _}.
+         *
+         * @return the label
+         */
+        public String label() {
+            return name().toLowerCase(Locale.ROOT).replace('_', '-');
         }
     }
 

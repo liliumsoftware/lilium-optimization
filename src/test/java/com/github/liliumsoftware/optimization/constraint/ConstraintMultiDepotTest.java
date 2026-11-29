@@ -37,6 +37,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class ConstraintMultiDepotTest extends ConstraintSweepTest {
 
+    private static boolean returnsToAnotherDepot(TestPlan plan) {
+        return !plan.getDestination().getCode().substring(1).equals(plan.getOrigin().getCode().substring(1));
+    }
+
     @Override
     ConstraintInstances.Kind kind() {
         return ConstraintInstances.Kind.MULTI_DEPOT;
@@ -56,10 +60,6 @@ class ConstraintMultiDepotTest extends ConstraintSweepTest {
     @Override
     Set<Algorithm> unchangedWhenWired() {
         return Set.of(Algorithm.TWO_OPT);
-    }
-
-    private static boolean returnsToAnotherDepot(TestPlan plan) {
-        return !plan.getDestination().getCode().substring(1).equals(plan.getOrigin().getCode().substring(1));
     }
 
     /**

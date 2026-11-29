@@ -47,6 +47,10 @@ public final class ConstraintAlns extends AbstractAlnsAlgorithm<TestPlan, TestNo
         super(costCalculation, trackableAssignment, localSearchAlgorithm, repairAlgorithms, parameters);
     }
 
+    private static boolean hasCode(List<TestPlan> plans, String code) {
+        return plans.stream().anyMatch(plan -> plan.getCode().equals(code));
+    }
+
     /**
      * Wires {@code checker} into the route gate; without it the gate keeps the template's default (every route).
      */
@@ -87,10 +91,6 @@ public final class ConstraintAlns extends AbstractAlnsAlgorithm<TestPlan, TestNo
             nodes.add(destination);
         }
         return new TestPlan("alns-" + number, nodes);
-    }
-
-    private static boolean hasCode(List<TestPlan> plans, String code) {
-        return plans.stream().anyMatch(plan -> plan.getCode().equals(code));
     }
 
     @Override

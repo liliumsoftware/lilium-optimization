@@ -34,9 +34,8 @@ import java.util.List;
 public final class TestPartialClarkeWright
         extends AbstractPartialClarkeWrightAlgorithm<TestPlan, TestNode, TestTrackable> {
 
-    private FeasibilityChecker<TestPlan> routeFeasibility;
-
     private final TestNode destination;
+    private FeasibilityChecker<TestPlan> routeFeasibility;
 
     public TestPartialClarkeWright(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, TestTrackable> trackableAssignment,

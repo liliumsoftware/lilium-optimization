@@ -62,6 +62,63 @@ class ExchangeRelocateCostFirstTest {
 
     // ---------------------------------------------------------------- same result, fewer assignments
 
+    private static void assertSameSolution(List<TestPlan> actual, List<TestPlan> expected, Instance instance,
+            long seed) {
+        // TestPlan equality covers the code, the zone, the node sequence and the assigned unit.
+        assertThat(actual).as("seed %d: cost-first result", seed).isEqualTo(expected);
+        PlanInvariants.assertValidSolution(actual, instance.problem.origin(), null, instance.problem.customers());
+        PlanInvariants.assertEveryPlanHasTrackable(actual);
+    }
+
+    private static void assertFarFewerAssignments(Tally costFirst, Tally assignFirst) {
+        // Not vacuous: the searches did accept moves, and the same number of them either way.
+        assertThat(assignFirst.improved).as("seeds on which the search improved the plans").isGreaterThan(SEEDS / 2);
+        assertThat(costFirst.improved).isEqualTo(assignFirst.improved);
+        // Assign-first re-assigns the fleet for every candidate it builds; cost-first only for the candidates that
+        // are cheaper before the assignment, a small minority. Measured over the four seeds, as assign(otherPlans,
+        // plans) calls / domain hook calls, assign-first against cost-first:
+        //   exchange SIMPLE and TWO_OPT 2453 / 36705 against 47 / 687, INSERTION 2349 / 33990 against 45 / 668;
+        //   relocate SIMPLE and TWO_OPT 3039 / 33836 against 65 / 760, INSERTION 598 / 6083 against 69 / 645.
+        // The weakest ratio is 8.7, so a factor of five keeps the assertion clear of fixture noise.
+        assertThat(costFirst.assignments * 5).as("assign(otherPlans, plans) calls: cost-first %d, assign-first %d",
+                costFirst.assignments, assignFirst.assignments).isLessThan(assignFirst.assignments);
+        assertThat(costFirst.hookCalls * 5).as("assign hook calls: cost-first %d, assign-first %d",
+                costFirst.hookCalls, assignFirst.hookCalls).isLessThan(assignFirst.hookCalls);
+    }
+
+    private static TestExchange exchange(Instance instance, CountingAssignment assignment, ExchangeRelocateType type) {
+        return new TestExchange(instance.calculation, assignment, new RecostingLocalSearch(instance.calculation),
+                new TestInsertion(instance.calculation, new AlwaysFeasibleChecker(), false), type,
+                instance.problem.customers().size(), 2, true);
+    }
+
+    private static TestRelocate relocate(Instance instance, CountingAssignment assignment, ExchangeRelocateType type) {
+        return new TestRelocate(instance.calculation, assignment, new RecostingLocalSearch(instance.calculation),
+                new TestInsertion(instance.calculation, new AlwaysFeasibleChecker(), false), type,
+                instance.problem.customers().size(), 2);
+    }
+
+    // ---------------------------------------------------------------- why the default assigns first
+
+    /**
+     * Ten to twelve customers dealt out at random to plans of at most four, with a mixed fleet (units of four and
+     * of six seats, one spare of each), so that the assignment is a real constraint and not a formality.
+     */
+    private static Instance instance(long seed) {
+        int customerCount = 10 + (int) (seed % 3);
+        int planCount = (customerCount + 3) / 4 + 1;
+        Problems.Problem problem = Problems.random(seed, customerCount, 1, 4, 200);
+        List<TestTrackable> fleet = new ArrayList<>();
+        for (int i = 0; i <= planCount / 2; i++) {
+            fleet.add(new TestTrackable("S" + i, 4));
+            fleet.add(new TestTrackable("L" + i, 6));
+        }
+        List<TestPlan> plans = InterRoutePlans.random(problem, seed, planCount, 4, new TestAssignment(fleet));
+        return new Instance(problem, problem.calculation(), fleet, plans, PlanInvariants.referenceTotalCost(plans));
+    }
+
+    // ---------------------------------------------------------------- fixtures
+
     @ParameterizedTest
     @EnumSource(ExchangeRelocateType.class)
     void costFirstExchangeAcceptsTheSameMovesWithFarFewerAssignments(ExchangeRelocateType type) {
@@ -101,32 +158,6 @@ class ExchangeRelocateCostFirstTest {
         }
         assertFarFewerAssignments(costFirst, assignFirst);
     }
-
-    private static void assertSameSolution(List<TestPlan> actual, List<TestPlan> expected, Instance instance,
-            long seed) {
-        // TestPlan equality covers the code, the zone, the node sequence and the assigned unit.
-        assertThat(actual).as("seed %d: cost-first result", seed).isEqualTo(expected);
-        PlanInvariants.assertValidSolution(actual, instance.problem.origin(), null, instance.problem.customers());
-        PlanInvariants.assertEveryPlanHasTrackable(actual);
-    }
-
-    private static void assertFarFewerAssignments(Tally costFirst, Tally assignFirst) {
-        // Not vacuous: the searches did accept moves, and the same number of them either way.
-        assertThat(assignFirst.improved).as("seeds on which the search improved the plans").isGreaterThan(SEEDS / 2);
-        assertThat(costFirst.improved).isEqualTo(assignFirst.improved);
-        // Assign-first re-assigns the fleet for every candidate it builds; cost-first only for the candidates that
-        // are cheaper before the assignment, a small minority. Measured over the four seeds, as assign(otherPlans,
-        // plans) calls / domain hook calls, assign-first against cost-first:
-        //   exchange SIMPLE and TWO_OPT 2453 / 36705 against 47 / 687, INSERTION 2349 / 33990 against 45 / 668;
-        //   relocate SIMPLE and TWO_OPT 3039 / 33836 against 65 / 760, INSERTION 598 / 6083 against 69 / 645.
-        // The weakest ratio is 8.7, so a factor of five keeps the assertion clear of fixture noise.
-        assertThat(costFirst.assignments * 5).as("assign(otherPlans, plans) calls: cost-first %d, assign-first %d",
-                costFirst.assignments, assignFirst.assignments).isLessThan(assignFirst.assignments);
-        assertThat(costFirst.hookCalls * 5).as("assign hook calls: cost-first %d, assign-first %d",
-                costFirst.hookCalls, assignFirst.hookCalls).isLessThan(assignFirst.hookCalls);
-    }
-
-    // ---------------------------------------------------------------- why the default assigns first
 
     @Test
     void withAResourceDependentCostOnlyAssignFirstFindsAMoveThatPaysOffThroughTheReassignment() {
@@ -176,37 +207,6 @@ class ExchangeRelocateCostFirstTest {
         assertThat(CostCalculation.totalCost(costFirst)).as("cost first misses the move").isEqualTo(228);
         assertThat(costFirst).extracting(TestPlan::getNodes).containsExactly(List.of(origin, y, x),
                 List.of(origin, z));
-    }
-
-    // ---------------------------------------------------------------- fixtures
-
-    private static TestExchange exchange(Instance instance, CountingAssignment assignment, ExchangeRelocateType type) {
-        return new TestExchange(instance.calculation, assignment, new RecostingLocalSearch(instance.calculation),
-                new TestInsertion(instance.calculation, new AlwaysFeasibleChecker(), false), type,
-                instance.problem.customers().size(), 2, true);
-    }
-
-    private static TestRelocate relocate(Instance instance, CountingAssignment assignment, ExchangeRelocateType type) {
-        return new TestRelocate(instance.calculation, assignment, new RecostingLocalSearch(instance.calculation),
-                new TestInsertion(instance.calculation, new AlwaysFeasibleChecker(), false), type,
-                instance.problem.customers().size(), 2);
-    }
-
-    /**
-     * Ten to twelve customers dealt out at random to plans of at most four, with a mixed fleet (units of four and
-     * of six seats, one spare of each), so that the assignment is a real constraint and not a formality.
-     */
-    private static Instance instance(long seed) {
-        int customerCount = 10 + (int) (seed % 3);
-        int planCount = (customerCount + 3) / 4 + 1;
-        Problems.Problem problem = Problems.random(seed, customerCount, 1, 4, 200);
-        List<TestTrackable> fleet = new ArrayList<>();
-        for (int i = 0; i <= planCount / 2; i++) {
-            fleet.add(new TestTrackable("S" + i, 4));
-            fleet.add(new TestTrackable("L" + i, 6));
-        }
-        List<TestPlan> plans = InterRoutePlans.random(problem, seed, planCount, 4, new TestAssignment(fleet));
-        return new Instance(problem, problem.calculation(), fleet, plans, PlanInvariants.referenceTotalCost(plans));
     }
 
     private record Instance(Problems.Problem problem, MatrixCostCalculation calculation, List<TestTrackable> fleet,

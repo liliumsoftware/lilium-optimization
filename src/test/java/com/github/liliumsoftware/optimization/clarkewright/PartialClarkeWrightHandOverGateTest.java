@@ -49,16 +49,6 @@ class PartialClarkeWrightHandOverGateTest {
     private final TestTrackable t1 = new TestTrackable("T1", 2);
     private final TestTrackable t2 = new TestTrackable("T2", 2);
 
-    private RuleAssignment assignment() {
-        return RuleAssignment.coldChain(List.of(t1, t2), Set.of("T1"), Set.of("B"));
-    }
-
-    private List<TestPlan> onT1(RuleAssignment assignment) {
-        TestPlan plan = new TestPlan("p1", List.of(ORIGIN, A));
-        assertThat(assignment.assignWithTrackable(plan, t1)).isTrue();
-        return new ArrayList<>(List.of(plan));
-    }
-
     private static MatrixCostCalculation calculation() {
         MatrixCostCalculation calculation = new MatrixCostCalculation();
         calculation.initializeCostMatrix(List.of(ORIGIN, A, B));
@@ -68,6 +58,16 @@ class PartialClarkeWrightHandOverGateTest {
     private static TestPartialClarkeWright partial(MatrixCostCalculation calculation, RuleAssignment assignment) {
         return new TestPartialClarkeWright(calculation, assignment, new NoOpLocalSearch(), null,
                 OptimizationType.NO_RESTRICTION);
+    }
+
+    private RuleAssignment assignment() {
+        return RuleAssignment.coldChain(List.of(t1, t2), Set.of("T1"), Set.of("B"));
+    }
+
+    private List<TestPlan> onT1(RuleAssignment assignment) {
+        TestPlan plan = new TestPlan("p1", List.of(ORIGIN, A));
+        assertThat(assignment.assignWithTrackable(plan, t1)).isTrue();
+        return new ArrayList<>(List.of(plan));
     }
 
     @Test

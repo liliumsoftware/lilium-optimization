@@ -74,20 +74,6 @@ class BinPackingPropertyTest {
         return p.rotate() ? p.bin().getLength() : p.bin().getWidth();
     }
 
-    @Test
-    void getCountEqualsTheLinearReferenceOverRandomInputs() {
-        Random random = new Random(42);
-        for (int trial = 0; trial < 300; trial++) {
-            TestContainer container = new TestContainer(5 + random.nextInt(36), 5 + random.nextInt(36),
-                    5 + random.nextInt(36));
-            TestBin bin = new TestBin("b" + trial, 3 + random.nextInt(18), 3 + random.nextInt(18),
-                    2 + random.nextInt(20), 1 + random.nextInt(4));
-            BinPacking<TestContainer, TestBin> packer = new BinPacking<>(container);
-
-            assertThat(packer.getCount(bin)).as("%s in %s", bin, container).isEqualTo(linearCount(packer, bin));
-        }
-    }
-
     /**
      * Checks the vertical layout of one packing and returns the height its levels use: levels are numbered 1, 2, …
      * without a gap, the offset of a level is the sum of the tallest bin of every level below it (as {@link Position}
@@ -123,6 +109,20 @@ class BinPackingPropertyTest {
         boolean rotated = bin.getWidth() <= container.length() && bin.getLength() <= container.width();
         return (unrotated || rotated) && bin.getStackCount() >= level
                 && bin.getHeight() <= container.height() - offset;
+    }
+
+    @Test
+    void getCountEqualsTheLinearReferenceOverRandomInputs() {
+        Random random = new Random(42);
+        for (int trial = 0; trial < 300; trial++) {
+            TestContainer container = new TestContainer(5 + random.nextInt(36), 5 + random.nextInt(36),
+                    5 + random.nextInt(36));
+            TestBin bin = new TestBin("b" + trial, 3 + random.nextInt(18), 3 + random.nextInt(18),
+                    2 + random.nextInt(20), 1 + random.nextInt(4));
+            BinPacking<TestContainer, TestBin> packer = new BinPacking<>(container);
+
+            assertThat(packer.getCount(bin)).as("%s in %s", bin, container).isEqualTo(linearCount(packer, bin));
+        }
     }
 
     @Test

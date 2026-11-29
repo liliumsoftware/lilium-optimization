@@ -77,6 +77,24 @@ class ClarkeWrightRejectedSavingRetryTest {
         return PlanInvariants.customersOf(plans).size();
     }
 
+    private static TestClarkeWright construction(Problems.Problem problem, boolean twoOpt) {
+        MatrixCostCalculation calculation = problem.calculation();
+        LocalSearchAlgorithm<TestPlan> localSearch = twoOpt ? new TestTwoOpt(calculation, new AlwaysFeasibleChecker())
+                : new RecostingLocalSearch(calculation);
+        return new TestClarkeWright(calculation, problem.assignment(), localSearch, problem.destination(),
+                OptimizationType.NO_RESTRICTION);
+    }
+
+    private static void assertStructurallyValid(Problems.Problem problem, List<TestPlan> plans) {
+        PlanInvariants.assertNodeLayout(plans);
+        PlanInvariants.assertStartsAndEndsAtDepot(plans, problem.origin(), problem.destination());
+        PlanInvariants.assertNoDuplicateCustomers(plans);
+        PlanInvariants.assertEveryPlanHasTrackable(plans);
+        PlanInvariants.assertTrackablesAreDistinct(plans);
+        PlanInvariants.assertCustomerCountWithinCapacity(plans);
+        assertThat(PlanInvariants.customersOf(plans)).isSubsetOf(problem.customers());
+    }
+
     private TestClarkeWright handBuilt() {
         List<TestNode> nodes = new ArrayList<>(List.of(origin, depot));
         nodes.addAll(customers);
@@ -147,24 +165,6 @@ class ClarkeWrightRejectedSavingRetryTest {
         // the tight instances must keep reaching the case the retry is for (13 of the 200 do), or the comparison
         // above proves little
         assertThat(moreServed).as("tight instances where the retry served more customers").isGreaterThan(5);
-    }
-
-    private static TestClarkeWright construction(Problems.Problem problem, boolean twoOpt) {
-        MatrixCostCalculation calculation = problem.calculation();
-        LocalSearchAlgorithm<TestPlan> localSearch = twoOpt ? new TestTwoOpt(calculation, new AlwaysFeasibleChecker())
-                : new RecostingLocalSearch(calculation);
-        return new TestClarkeWright(calculation, problem.assignment(), localSearch, problem.destination(),
-                OptimizationType.NO_RESTRICTION);
-    }
-
-    private static void assertStructurallyValid(Problems.Problem problem, List<TestPlan> plans) {
-        PlanInvariants.assertNodeLayout(plans);
-        PlanInvariants.assertStartsAndEndsAtDepot(plans, problem.origin(), problem.destination());
-        PlanInvariants.assertNoDuplicateCustomers(plans);
-        PlanInvariants.assertEveryPlanHasTrackable(plans);
-        PlanInvariants.assertTrackablesAreDistinct(plans);
-        PlanInvariants.assertCustomerCountWithinCapacity(plans);
-        assertThat(PlanInvariants.customersOf(plans)).isSubsetOf(problem.customers());
     }
 
 }

@@ -65,20 +65,27 @@ public final class ConstraintModel {
      * The value of a limit that is switched off.
      */
     public static final long OFF = Long.MAX_VALUE;
-
+    private final Map<String, Long> serviceTimes = new HashMap<>();
+    private final Map<String, long[]> windows = new HashMap<>();
+    private final Map<String, String> unitDepots = new HashMap<>();
+    private final Map<String, String> returnDepots = new HashMap<>();
     private boolean demandCapacity;
     private long fleetCapacity = OFF;
     private long maxDistance = OFF;
     private long maxDuration = OFF;
     private long horizon = OFF;
-    private final Map<String, Long> serviceTimes = new HashMap<>();
-    private final Map<String, long[]> windows = new HashMap<>();
-    private final Map<String, String> unitDepots = new HashMap<>();
-    private final Map<String, String> returnDepots = new HashMap<>();
     private ToLongBiFunction<TestNode, TestNode> travel = PlanInvariants::edgeCost;
     private ToLongBiFunction<TestNode, TestNode> distance = PlanInvariants::edgeCost;
 
     // ---------------------------------------------------------------- configuration
+
+    public static long load(Planable<?, TestNode, TestTrackable> plan) {
+        long load = 0;
+        for (TestNode customer : plan.getCustomers()) {
+            load += customer.getDemand();
+        }
+        return load;
+    }
 
     /**
      * Switches the demand capacity on; {@code fleet} supplies the largest capacity, used for a route without a unit.
@@ -135,6 +142,8 @@ public final class ConstraintModel {
         return this;
     }
 
+    // ---------------------------------------------------------------- side tables
+
     /**
      * Uses {@code edge} as both travel time and distance of a directed edge.
      */
@@ -144,8 +153,6 @@ public final class ConstraintModel {
         return this;
     }
 
-    // ---------------------------------------------------------------- side tables
-
     public long serviceTime(TestNode node) {
         return serviceTimes.getOrDefault(node.getCode(), 0L);
     }
@@ -154,21 +161,13 @@ public final class ConstraintModel {
         return travel.applyAsLong(from, to);
     }
 
+    // ---------------------------------------------------------------- measures
+
     /**
      * The origin depot a unit is bound to, or {@code null} when depots are not modelled.
      */
     public String depotOf(TestTrackable unit) {
         return unitDepots.get(unit.getCode());
-    }
-
-    // ---------------------------------------------------------------- measures
-
-    public static long load(Planable<?, TestNode, TestTrackable> plan) {
-        long load = 0;
-        for (TestNode customer : plan.getCustomers()) {
-            load += customer.getDemand();
-        }
-        return load;
     }
 
     public long distance(List<TestNode> nodes) {

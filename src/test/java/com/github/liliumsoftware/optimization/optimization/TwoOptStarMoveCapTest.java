@@ -85,14 +85,15 @@ class TwoOptStarMoveCapTest {
             }
         };
         AtomicInteger accepted = new AtomicInteger();
+        LocalSearchAlgorithm<TestPlan> countingLocalSearch = new LocalSearchAlgorithm<>() {
+            @Override
+            public TestPlan apply(TestPlan plan) {
+                accepted.incrementAndGet();
+                return plan;
+            }
+        };
         AbstractTwoOptStarAlgorithm<TestPlan, TestNode> algorithm = new AbstractTwoOptStarAlgorithm<>(calculation,
-                assignment, new LocalSearchAlgorithm<>() {
-                    @Override
-                    public TestPlan apply(TestPlan plan) {
-                        accepted.incrementAndGet();
-                        return plan;
-                    }
-                }, new AlwaysFeasibleChecker(), 0) {
+                assignment, countingLocalSearch, new AlwaysFeasibleChecker(), 0) {
             @Override
             protected boolean compare(long newCost, long oldCost) {
                 return newCost <= oldCost;

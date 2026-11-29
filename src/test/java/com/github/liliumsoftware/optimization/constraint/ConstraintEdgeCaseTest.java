@@ -67,51 +67,9 @@ class ConstraintEdgeCaseTest {
             Algorithm.K_MEDOIDS);
     private static final Set<Algorithm> INTRA_ROUTE = Set.of(Algorithm.TWO_OPT, Algorithm.OR_OPT);
 
-    /**
-     * A customer X that no route can serve, and the rule that excludes it.
-     */
-    enum Unservable {
-        /** Demand 30, more than the largest vehicle (25): a rule on the unit. */
-        HEAVY(ConstraintInstances.Kind.CAPACITY),
-        /** At (90, 90), 180 away, with a window closing at 100: a rule on the route. */
-        LATE(ConstraintInstances.Kind.TIME_WINDOWS),
-        /** At (400, 400), 800 away, beyond the distance limit: a rule on the route. */
-        FAR(ConstraintInstances.Kind.DISTANCE);
-
-        private final ConstraintInstances.Kind kind;
-
-        Unservable(ConstraintInstances.Kind kind) {
-            this.kind = kind;
-        }
-
-        /**
-         * The seeded instance of the rule's kind with X on a route of its own, the last of the input, on an idle unit.
-         */
-        Instance instance() {
-            Instance base = ConstraintInstances.generate(kind, 1, CUSTOMERS, false);
-            TestNode x = switch (this) {
-                case HEAVY -> TestNode.customer("X", 20, 20, 30);
-                case LATE -> TestNode.customer("X", 90, 90, 1);
-                case FAR -> TestNode.customer("X", 400, 400, 1);
-            };
-            if (this == LATE) {
-                base.model().withTimeWindows(Map.of("X", new long[] {0, 100}));
-            }
-            List<TestNode> customers = new ArrayList<>(base.customers());
-            customers.add(x);
-            List<TestPlan> plans = new ArrayList<>(base.plans());
-            TestPlan alone = base.plan("PX", base.origin(), List.of(x));
-            alone.setTrackable(idleUnit(base, plans));
-            assertThat(base.model().isFeasible(alone)).isFalse();
-            plans.add(alone);
-            return new Instance(base.name() + "+" + name(), kind, base.origins(), base.destinations(),
-                    List.copyOf(customers), base.fleet(), base.model(), List.copyOf(plans));
-        }
-    }
-
     private static TestTrackable idleUnit(Instance base, List<TestPlan> plans) {
         return base.fleet().stream().filter(unit -> plans.stream()
-                .noneMatch(plan -> plan.getTrackable().getCode().equals(unit.getCode()))).reduce((a, b) -> b)
+                        .noneMatch(plan -> plan.getTrackable().getCode().equals(unit.getCode()))).reduce((a, b) -> b)
                 .orElseThrow();
     }
 
@@ -127,6 +85,22 @@ class ConstraintEdgeCaseTest {
                 .filter(algorithm -> algorithm.appliesTo(unservable.instance()))
                 .flatMap(algorithm -> Stream.of(Wiring.GATE, Wiring.ASSIGNMENT)
                         .map(wiring -> Arguments.of(unservable, algorithm, wiring))));
+    }
+
+    static Stream<Algorithm> improvementAlgorithms() {
+        Instance closed = ConstraintInstances.generate(ConstraintInstances.Kind.COMBINED, 1, CUSTOMERS, true);
+        return Arrays.stream(Algorithm.values()).filter(algorithm -> !CONSTRUCTIONS.contains(algorithm))
+                .filter(algorithm -> algorithm.appliesTo(closed));
+    }
+
+    private static List<String> codes(TestPlan plan) {
+        return plan.getNodes().stream().map(TestNode::getCode).toList();
+    }
+
+    private static TestPlan plan(String code, TestTrackable unit, TestNode... nodes) {
+        TestPlan plan = new TestPlan(code, List.of(nodes));
+        plan.setTrackable(unit);
+        return plan;
     }
 
     /**
@@ -172,12 +146,8 @@ class ConstraintEdgeCaseTest {
         List<TestPlan> violating = result.stream().filter(plan -> !instance.model().isFeasible(plan)).toList();
         assertThat(violating).hasSize(1);
         assertThat(codes(violating.getFirst())).isEqualTo(codes(infeasible));
-        boolean twoOptStarUnderTheGate = algorithm == Algorithm.TWO_OPT_STAR && wiring == Wiring.GATE
-                && unservable != Unservable.HEAVY;
-        if (!twoOptStarUnderTheGate) {
-            assertThat(violating.getFirst().getTrackable()).isEqualTo(infeasible.getTrackable());
-        }
-        if (!INTRA_ROUTE.contains(algorithm) && !twoOptStarUnderTheGate) {
+        assertThat(violating.getFirst().getTrackable()).isEqualTo(infeasible.getTrackable());
+        if (!INTRA_ROUTE.contains(algorithm)) {
             assertThat(result).as("frozen").hasSameSizeAs(instance.plans()).allMatch(plan -> instance.plans()
                     .stream().anyMatch(input -> codes(input).equals(codes(plan))
                             && input.getTrackable().equals(plan.getTrackable())));
@@ -290,12 +260,6 @@ class ConstraintEdgeCaseTest {
         ConstraintAlgorithms.runAndValidate(algorithm, instance, Wiring.GATE, false, 1);
     }
 
-    static Stream<Algorithm> improvementAlgorithms() {
-        Instance closed = ConstraintInstances.generate(ConstraintInstances.Kind.COMBINED, 1, CUSTOMERS, true);
-        return Arrays.stream(Algorithm.values()).filter(algorithm -> !CONSTRUCTIONS.contains(algorithm))
-                .filter(algorithm -> algorithm.appliesTo(closed));
-    }
-
     @Test
     void kMedoidsRefusesAnEmptyInputRouteAsDocumented() {
         Instance base = ConstraintInstances.generate(ConstraintInstances.Kind.CAPACITY, 1, CUSTOMERS, false);
@@ -312,14 +276,46 @@ class ConstraintEdgeCaseTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    private static List<String> codes(TestPlan plan) {
-        return plan.getNodes().stream().map(TestNode::getCode).toList();
-    }
+    /**
+     * A customer X that no route can serve, and the rule that excludes it.
+     */
+    enum Unservable {
+        /** Demand 30, more than the largest vehicle (25): a rule on the unit. */
+        HEAVY(ConstraintInstances.Kind.CAPACITY),
+        /** At (90, 90), 180 away, with a window closing at 100: a rule on the route. */
+        LATE(ConstraintInstances.Kind.TIME_WINDOWS),
+        /** At (400, 400), 800 away, beyond the distance limit: a rule on the route. */
+        FAR(ConstraintInstances.Kind.DISTANCE);
 
-    private static TestPlan plan(String code, TestTrackable unit, TestNode... nodes) {
-        TestPlan plan = new TestPlan(code, List.of(nodes));
-        plan.setTrackable(unit);
-        return plan;
+        private final ConstraintInstances.Kind kind;
+
+        Unservable(ConstraintInstances.Kind kind) {
+            this.kind = kind;
+        }
+
+        /**
+         * The seeded instance of the rule's kind with X on a route of its own, the last of the input, on an idle unit.
+         */
+        Instance instance() {
+            Instance base = ConstraintInstances.generate(kind, 1, CUSTOMERS, false);
+            TestNode x = switch (this) {
+                case HEAVY -> TestNode.customer("X", 20, 20, 30);
+                case LATE -> TestNode.customer("X", 90, 90, 1);
+                case FAR -> TestNode.customer("X", 400, 400, 1);
+            };
+            if (this == LATE) {
+                base.model().withTimeWindows(Map.of("X", new long[] {0, 100}));
+            }
+            List<TestNode> customers = new ArrayList<>(base.customers());
+            customers.add(x);
+            List<TestPlan> plans = new ArrayList<>(base.plans());
+            TestPlan alone = base.plan("PX", base.origin(), List.of(x));
+            alone.setTrackable(idleUnit(base, plans));
+            assertThat(base.model().isFeasible(alone)).isFalse();
+            plans.add(alone);
+            return new Instance(base.name() + "+" + name(), kind, base.origins(), base.destinations(),
+                    List.copyOf(customers), base.fleet(), base.model(), List.copyOf(plans));
+        }
     }
 
 }

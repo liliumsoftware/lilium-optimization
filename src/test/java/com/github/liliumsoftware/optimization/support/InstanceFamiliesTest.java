@@ -187,7 +187,7 @@ class InstanceFamiliesTest {
             } else if (radius > 16_000) {
                 towns++;
                 double angle = Math.toDegrees(Math.atan2(customer.getY(), customer.getX()));
-                quadrant[(int) Math.floorMod(Math.round(angle / 90), 4)] = true;
+                quadrant[Math.floorMod(Math.round(angle / 90), 4)] = true;
             }
         }
         for (boolean q : quadrant) {

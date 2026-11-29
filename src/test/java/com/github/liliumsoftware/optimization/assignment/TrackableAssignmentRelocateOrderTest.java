@@ -38,16 +38,16 @@ class TrackableAssignmentRelocateOrderTest {
 
     private final TestNode origin = TestNode.origin("O", 0, 0);
 
+    private static List<String> units(List<TestPlan> plans) {
+        return plans.stream().map(p -> p.getCode() + "=" + p.getTrackable()).sorted().toList();
+    }
+
     private TestPlan plan(String code, int customers) {
         List<TestNode> nodes = new ArrayList<>(List.of(origin));
         for (int i = 0; i < customers; i++) {
             nodes.add(TestNode.customer(code + "-c" + i, 10 * (i + 1), 0, 1));
         }
         return new TestPlan(code, nodes);
-    }
-
-    private static List<String> units(List<TestPlan> plans) {
-        return plans.stream().map(p -> p.getCode() + "=" + p.getTrackable()).sorted().toList();
     }
 
     @ParameterizedTest

@@ -72,8 +72,14 @@ import java.util.function.Supplier;
  *     only skip work.</li>
  * <li>{@code optimized}: every opt-in speed and quality switch that is truthful for these instances: the edge-additive
  *     capability declared (the plan cost is the plain sum of its edges for every family), 2-opt then Or-opt as the
- *     local search everywhere; Clarke-Wright, then 2-opt* over all cut pairs with the load veto
- *     ({@link VetoTwoOptStar}), exchange and relocate with the cost-first test, destroy-repair and merge.</li>
+ *     local search everywhere; Clarke-Wright with the merge veto ({@code isMergeable(first, second)}: combined load
+ *     above the largest vehicle), then 2-opt* over all cut pairs with the load veto ({@link VetoTwoOptStar}),
+ *     exchange and relocate with the cost-first test, destroy-repair and merge.</li>
+ * <li>{@code cw+veto}: {@code cw} with the merge veto: the same solution (the veto only refuses what the assignment
+ *     refuses), measured to show the work it saves.</li>
+ * <li>{@code cw-granular20+2opt+oropt}: Clarke-Wright with granular savings ({@code savingsNeighbors() = 20}), the
+ *     merge veto and the edge-additive capability, 2-opt then Or-opt on merged routes: the large-instance
+ *     construction. Granular savings change the result and may leave customers unserved on tight fleets.</li>
  * <li>{@code cw+2opt+aug} and {@code pipeline+aug} (tight and mixed families only): {@code cw+2opt} and
  *     {@code pipeline} with the augmenting-path assignment repair ({@code isAugmentingPathRepair}).</li>
  * </ul>
@@ -125,11 +131,12 @@ final class EvaluationConfigurations {
                         twoOpt(context, context.plain()))));
         all.add(new Configuration("pipeline+aug", null, EvaluationConfigurations::fleetFamily,
                 (context, parent) -> defaultPipeline(context.augmenting())));
-        // EXTENSION POINT (stream F, granular Clarke-Wright): once the opt-in granular-savings hook of
-        // AbstractClarkeWrightAlgorithm is merged, add a "cw-granular+2opt" configuration here, built like
-        // "cw+2opt" with a ModelClarkeWright subclass (or switch) that enables the hook, and a
-        // "pipeline-granular" variant if the construction is to be compared inside the pipeline. Until then the
-        // configuration does not exist and Evaluation reports nothing for it.
+        // Clarke-Wright with the load veto (same result as "cw", less work) and with granular savings (k nearest).
+        all.add(new Configuration("cw+veto", null, instance -> true,
+                (context, parent) -> clarkeWright(context, context.plain(), new NoOpLocalSearch(), 0, true)));
+        all.add(new Configuration("cw-granular20+2opt+oropt", null, instance -> true,
+                (context, parent) -> clarkeWright(context, context.additive(),
+                        twoOptOrOpt(context, context.additive()), 20, true)));
         return all;
     }
 
@@ -155,10 +162,22 @@ final class EvaluationConfigurations {
 
     private static List<TestPlan> clarkeWright(RunContext context, MatrixCostCalculation calculation,
             LocalSearchAlgorithm<TestPlan> localSearch) {
+        return clarkeWright(context, calculation, localSearch, 0, false);
+    }
+
+    /**
+     * Clarke-Wright with granular savings ({@code neighbors} &gt; 0) and/or the load veto, which refuses merges above
+     * the largest vehicle before the assignment runs (same result, less work).
+     */
+    private static List<TestPlan> clarkeWright(RunContext context, MatrixCostCalculation calculation,
+            LocalSearchAlgorithm<TestPlan> localSearch, int neighbors, boolean veto) {
         BenchmarkInstance instance = context.instance();
         ModelClarkeWright clarkeWright = context.register(new ModelClarkeWright(calculation, context.assignment(),
                 context.register(localSearch), instance.destination(), OptimizationType.NO_RESTRICTION,
-                instance.edgeCosts()));
+                instance.edgeCosts())).withSavingsNeighbors(neighbors);
+        if (veto) {
+            clarkeWright.withLoadVeto(instance::load, instance.maxCapacity());
+        }
         return new ArrayList<>(clarkeWright.plan(instance.origin(), instance.customers()));
     }
 
@@ -211,7 +230,7 @@ final class EvaluationConfigurations {
         MatrixCostCalculation calculation = context.additive();
         BenchmarkInstance instance = context.instance();
         Supplier<LocalSearchAlgorithm<TestPlan>> localSearch = () -> twoOptOrOpt(context, calculation);
-        List<TestPlan> plans = clarkeWright(context, calculation, localSearch.get());
+        List<TestPlan> plans = clarkeWright(context, calculation, localSearch.get(), 0, true);
         VetoTwoOptStar twoOptStar = context.register(new VetoTwoOptStar(calculation, context.assignment(),
                 localSearch.get(), new AlwaysFeasibleChecker(), 0, instance::load, instance.maxCapacity()));
         plans = new ArrayList<>(twoOptStar.apply(new ArrayList<>(plans)));

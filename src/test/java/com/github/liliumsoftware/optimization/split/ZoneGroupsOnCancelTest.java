@@ -57,20 +57,20 @@ class ZoneGroupsOnCancelTest {
     private final List<TestPlan> plans = new ArrayList<>();
     private final AtomicInteger cancels = new AtomicInteger();
 
-    @BeforeEach
-    void twoIsolatedGroups() {
-        for (String zone : List.of("Z1", "Z2")) {
-            plans.add(new TestPlan("p" + zone, List.of(origin, TestNode.customer("c" + zone, zone, 10, 0, 1)), zone));
-        }
-        assertThat(assignment.assign(plans)).isTrue();
-    }
-
     private static void meet(CyclicBarrier barrier) {
         try {
             barrier.await(GUARD_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException | BrokenBarrierException | TimeoutException e) {
             throw new AssertionError("the two groups did not run at the same time", e);
         }
+    }
+
+    @BeforeEach
+    void twoIsolatedGroups() {
+        for (String zone : List.of("Z1", "Z2")) {
+            plans.add(new TestPlan("p" + zone, List.of(origin, TestNode.customer("c" + zone, zone, 10, 0, 1)), zone));
+        }
+        assertThat(assignment.assign(plans)).isTrue();
     }
 
     @Test

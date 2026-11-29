@@ -79,6 +79,10 @@ class ClarkeWrightMergeScenarioTest {
         return unit;
     }
 
+    private static Set<List<String>> routeSet(List<CachedCostPlan> plans) {
+        return plans.stream().map(CachedCostPlan::route).collect(Collectors.toSet());
+    }
+
     private MatrixCostCalculation calculation(List<TestNode> customers, TestNode... depots) {
         List<TestNode> nodes = new ArrayList<>(List.of(origin));
         nodes.addAll(customers);
@@ -88,12 +92,12 @@ class ClarkeWrightMergeScenarioTest {
         return calculation;
     }
 
+    // ---------------------------------------------------------------- ties
+
     private TestClarkeWright open(MatrixCostCalculation calculation, TestTrackable... fleet) {
         return new TestClarkeWright(calculation, new TestAssignment(List.of(fleet)),
                 new RecostingLocalSearch(calculation), null, OptimizationType.NO_RESTRICTION);
     }
-
-    // ---------------------------------------------------------------- ties
 
     @Test
     void ofTwoEqualSavingsTheOneWithTheSmallerOriginCodeIsMergedFirst() {
@@ -113,6 +117,8 @@ class ClarkeWrightMergeScenarioTest {
                 .containsExactly("AB=10.0", "CD=10.0");
         assertThat(routes(cw.plan(origin, customers))).containsExactly("O-A-B");
     }
+
+    // ---------------------------------------------------------------- order of the customer list
 
     @Test
     void savingsEqualInValueAndOriginAreTriedInTheOrderOfTheCustomerList() {
@@ -136,8 +142,6 @@ class ClarkeWrightMergeScenarioTest {
         assertThat(routes(listedBFirst)).containsExactly("O-A-B-Z");
         assertThat(routes(listedCFirst)).containsExactly("O-A-C-Z");
     }
-
-    // ---------------------------------------------------------------- order of the customer list
 
     @Test
     void anyOrderOfTheCustomerListGivesAStructurallyValidSolution() {
@@ -211,10 +215,6 @@ class ClarkeWrightMergeScenarioTest {
         return new CachedClarkeWright(calculation,
                 new CachedAssignment(List.of(new TestTrackable("T", 4, 3, false))),
                 new CachedTwoOpt(calculation, CachedFeasibility.always()), depot).plan(origin, customers);
-    }
-
-    private static Set<List<String>> routeSet(List<CachedCostPlan> plans) {
-        return plans.stream().map(CachedCostPlan::route).collect(Collectors.toSet());
     }
 
     /**

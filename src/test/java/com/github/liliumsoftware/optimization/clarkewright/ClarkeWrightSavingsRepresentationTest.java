@@ -38,6 +38,7 @@ import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 
 /**
  * The savings list kept in primitive arrays and sorted by a primitive merge sort must give exactly the order of the
@@ -68,18 +69,6 @@ class ClarkeWrightSavingsRepresentationTest {
         return customers;
     }
 
-    private Probe probe(List<TestNode> customers, OptimizationType type) {
-        MatrixCostCalculation calculation = new MatrixCostCalculation();
-        List<TestNode> nodes = new ArrayList<>(List.of(origin, depot));
-        for (TestNode customer : customers) {
-            if (customer != origin) {
-                nodes.add(customer);
-            }
-        }
-        calculation.initializeCostMatrix(nodes);
-        return new Probe(calculation, type);
-    }
-
     /**
      * The customers grouped as the template groups them: one {@code HashMap} entry per zone, filled in customer order
      * (so the iteration order of the zones is the same).
@@ -90,6 +79,35 @@ class ClarkeWrightSavingsRepresentationTest {
             zones.computeIfAbsent(customer.getZone(), zone -> new ArrayList<>()).add(customer);
         }
         return zones;
+    }
+
+    private static long assertSameOrder(List<Saving> actual, List<Ranked> expected, String instance) {
+        assertThat(actual).as(instance).hasSize(expected.size());
+        long ties = 0;
+        for (int i = 0; i < expected.size(); i++) {
+            Saving saving = actual.get(i);
+            Ranked ranked = expected.get(i);
+            if (saving.origin() != ranked.from() || saving.destination() != ranked.to()
+                    || Double.compare(saving.value(), ranked.value()) != 0) {
+                fail("saving %s of %s; expected %s", i, instance, ranked);
+            }
+            if (i > 0 && ranked.tiesWith(expected.get(i - 1))) {
+                ties++;
+            }
+        }
+        return ties;
+    }
+
+    private Probe probe(List<TestNode> customers, OptimizationType type) {
+        MatrixCostCalculation calculation = new MatrixCostCalculation();
+        List<TestNode> nodes = new ArrayList<>(List.of(origin, depot));
+        for (TestNode customer : customers) {
+            if (customer != origin) {
+                nodes.add(customer);
+            }
+        }
+        calculation.initializeCostMatrix(nodes);
+        return new Probe(calculation, type);
     }
 
     /**
@@ -117,23 +135,6 @@ class ClarkeWrightSavingsRepresentationTest {
                 .thenComparing(Comparator.comparingDouble(Ranked::plain).reversed())
                 .thenComparing(r -> r.from().getCode()));
         return ranked;
-    }
-
-    private static long assertSameOrder(List<Saving> actual, List<Ranked> expected, String instance) {
-        assertThat(actual).as(instance).hasSize(expected.size());
-        long ties = 0;
-        for (int i = 0; i < expected.size(); i++) {
-            Saving saving = actual.get(i);
-            Ranked ranked = expected.get(i);
-            if (saving.origin() != ranked.from() || saving.destination() != ranked.to()
-                    || Double.compare(saving.value(), ranked.value()) != 0) {
-                assertThat(saving).as("saving %s of %s; expected %s", i, instance, ranked).isNull();
-            }
-            if (i > 0 && ranked.tiesWith(expected.get(i - 1))) {
-                ties++;
-            }
-        }
-        return ties;
     }
 
     @Test
@@ -242,6 +243,7 @@ class ClarkeWrightSavingsRepresentationTest {
         assertThat(savings.set(0, replacement)).isEqualTo(copy.set(0, replacement));
         savings.add(3, replacement);
         copy.add(3, replacement);
+        assertThat(savings.remove(5)).as("the removed saving").isEqualTo(copy.remove(5));
         savings.subList(10, 20).clear();
         copy.subList(10, 20).clear();
         savings.removeIf(s -> s.value() < 0);

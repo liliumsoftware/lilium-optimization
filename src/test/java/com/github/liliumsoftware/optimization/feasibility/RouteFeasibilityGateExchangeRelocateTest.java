@@ -36,8 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The route feasibility contract for exchange and relocate under every {@link ExchangeRelocateType}, open and closed
- * routes (see {@link RouteFeasibilityGateTest} for the method): with the rule wired into the gate no accepted move
- * leaves a route that breaks it, and on the same seeded instances the ungated search (the documented default) does
+ * routes (see {@link RouteFeasibilityGateConstructionTest} for the method). With the gate enabled, every accepted
+ * move respects the rule, and on the same seeded instances the ungated search (the documented default) does
  * break it. Under {@code INSERTION} the insertion places customers without a checker of its own, so the gate is the
  * only judge of both the receiving route and the route that gave up its segment (whose load may drop below the floor).
  * Closed routes run with {@code isCostIndependentOfResources()} (valid for {@code TestPlan}), open ones without, so

@@ -112,9 +112,21 @@ class TwoOptNeighbourhoodOracleTest {
         return neighbours;
     }
 
+    private static void assertImprovedCopyOf(List<TestNode> route, CachedCostPlan result, MatrixOracle oracle) {
+        assertThat(result.getNodes()).as("same stops").containsExactlyInAnyOrderElementsOf(route);
+        assertThat(result.getNodes().getFirst().getType()).as("first stop of %s", result)
+                .isEqualTo(route.getFirst().getType());
+        assertThat(result.getNodes().getLast().getType()).as("last stop of %s", result)
+                .isEqualTo(route.getLast().getType() == Nodeable.Type.DESTINATION ? Nodeable.Type.DESTINATION
+                        : Nodeable.Type.CUSTOMER);
+        assertThat(oracle.cost(result)).as("never worse than the input %s", route)
+                .isLessThanOrEqualTo(oracle.cost(route));
+        assertThat(result.getCost()).as("cached cost of %s", result).isEqualTo(oracle.cost(result));
+    }
+
     @ParameterizedTest
     @CsvSource({"11, true, false", "12, false, false", "13, true, false", "14, false, false", "15, true, true",
-        "16, false, true", "17, false, true"})
+            "16, false, true", "17, false, true"})
     void theResultIsATrueLocalOptimumOfTheSearchesOwnNeighbourhood(long seed, boolean symmetric, boolean edgeAdditive) {
         Random random = new Random(seed);
         int improved = 0;
@@ -150,18 +162,6 @@ class TwoOptNeighbourhoodOracleTest {
         }
         // the start orders are random, so most are improvable: a search that returned its input would not get here
         assertThat(improved).as("routes the closed search improved").isGreaterThan(60);
-    }
-
-    private static void assertImprovedCopyOf(List<TestNode> route, CachedCostPlan result, MatrixOracle oracle) {
-        assertThat(result.getNodes()).as("same stops").containsExactlyInAnyOrderElementsOf(route);
-        assertThat(result.getNodes().getFirst().getType()).as("first stop of %s", result)
-                .isEqualTo(route.getFirst().getType());
-        assertThat(result.getNodes().getLast().getType()).as("last stop of %s", result)
-                .isEqualTo(route.getLast().getType() == Nodeable.Type.DESTINATION ? Nodeable.Type.DESTINATION
-                        : Nodeable.Type.CUSTOMER);
-        assertThat(oracle.cost(result)).as("never worse than the input %s", route)
-                .isLessThanOrEqualTo(oracle.cost(route));
-        assertThat(result.getCost()).as("cached cost of %s", result).isEqualTo(oracle.cost(result));
     }
 
 }

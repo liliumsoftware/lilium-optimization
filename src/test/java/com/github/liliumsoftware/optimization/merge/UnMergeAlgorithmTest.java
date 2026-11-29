@@ -52,6 +52,17 @@ class UnMergeAlgorithmTest {
     private final TestNode zone2First = TestNode.customer("B1", "Z2", 100, 10, 1);
     private final TestNode zone2Second = TestNode.customer("B2", "Z2", 100, 20, 1);
 
+    /**
+     * Every plan as its code followed by the codes of its stops, so a result is pinned as exact routes.
+     */
+    private static List<List<String>> routes(List<TestPlan> plans) {
+        return plans.stream().map(plan -> {
+            List<String> route = new ArrayList<>(List.of(plan.getCode()));
+            plan.getNodes().forEach(node -> route.add(node.getCode()));
+            return route;
+        }).toList();
+    }
+
     private MatrixCostCalculation calculation() {
         MatrixCostCalculation calculation = new MatrixCostCalculation();
         calculation.initializeCostMatrix(List.of(origin, zone1First, zone1Second, zone2First, zone2Second,
@@ -70,17 +81,6 @@ class UnMergeAlgorithmTest {
 
     private TestAssignment fleet() {
         return new TestAssignment(List.of(new TestTrackable("T1", 9), new TestTrackable("T2", 9)));
-    }
-
-    /**
-     * Every plan as its code followed by the codes of its stops, so a result is pinned as exact routes.
-     */
-    private static List<List<String>> routes(List<TestPlan> plans) {
-        return plans.stream().map(plan -> {
-            List<String> route = new ArrayList<>(List.of(plan.getCode()));
-            plan.getNodes().forEach(node -> route.add(node.getCode()));
-            return route;
-        }).toList();
     }
 
     // ---------------------------------------------------------------- single-zone un-merge

@@ -67,6 +67,14 @@ public class MatrixCostCalculation extends PathCostCalculation<TestPlan, TestNod
     }
 
     /**
+     * A model cell boxed as an {@code Integer} when it fits (a third less memory than a {@code Long} on large
+     * matrices), otherwise as a {@code Long}.
+     */
+    private static Object cell(long value) {
+        return value == (int) value ? (Object) (int) value : (Object) value;
+    }
+
+    /**
      * The model the cells come from; {@code null} for the Manhattan distance.
      */
     public EdgeCostModel edgeCosts() {
@@ -84,14 +92,6 @@ public class MatrixCostCalculation extends PathCostCalculation<TestPlan, TestNod
             }
         }
         return matrix;
-    }
-
-    /**
-     * A model cell boxed as an {@code Integer} when it fits (a third less memory than a {@code Long} on large
-     * matrices), otherwise as a {@code Long}.
-     */
-    private static Object cell(long value) {
-        return value == (int) value ? (Object) (int) value : (Object) value;
     }
 
     /**

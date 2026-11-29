@@ -92,7 +92,9 @@ class InsertionAlgorithmTest {
         // Z lies behind the depot: putting it first would add only 10, every legal slot adds 20. Position 0 would
         // win if it were allowed; it is structurally off-limits, which keeps the ORIGIN-first layout intact.
         TestInsertionCandidate best = insertion.getBestInsertionCandidate(List.of(plan), behind);
+        assertThat(best).isNotNull();
         TestPlan candidate = best.getCandidatePlan();
+        assertThat(candidate).isNotNull();
 
         // O-Z-A = 10 + 20 and O-A-Z = 10 + 20 both add 20; of equally cheap slots the earlier one wins.
         assertThat(candidate.getNodes()).containsExactly(origin, behind, a);
