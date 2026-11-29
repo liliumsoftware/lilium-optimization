@@ -320,8 +320,8 @@ public final class Evaluation {
      * @param reason        why the run was skipped or failed, otherwise empty
      */
     record Run(String family, int n, long seed, String configuration, String status, int served, int vehicles,
-            int routes, long cost, int violations, String kinds, long optimum, double ms, long bytes, String digest,
-            String reason) {
+               int routes, long cost, int violations, String kinds, long optimum, double ms, long bytes, String digest,
+               String reason) {
 
         boolean ok() {
             return "ok".equals(status);
@@ -336,7 +336,7 @@ public final class Evaluation {
 
         String line() {
             return String.format(Locale.ROOT, "RUN family=%s n=%d seed=%d config=%s status=%s served=%s vehicles=%s"
-                    + " routes=%s cost=%s violations=%s gap=%s ms=%s MB=%s digest=%s%s", family, n, seed,
+                            + " routes=%s cost=%s violations=%s gap=%s ms=%s MB=%s digest=%s%s", family, n, seed,
                     configuration, status, ok() ? served + "/" + n : "-", ok() ? vehicles : "-", ok() ? routes : "-",
                     ok() ? cost : "-", ok() ? violations + (violations > 0 ? "[" + kinds + "]" : "") : "-",
                     Double.isNaN(gap()) ? "-" : String.format(Locale.ROOT, "%.3f%%", gap()),
@@ -375,6 +375,15 @@ public final class Evaluation {
             this.lines = lines;
         }
 
+        private static boolean isCancel(Throwable e) {
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                if (t instanceof CancelException) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         void shutdown() {
             watchdog.shutdownNow();
         }
@@ -390,7 +399,8 @@ public final class Evaluation {
             MatrixCostCalculation[] additive = new MatrixCostCalculation[1];
             long optimum = n <= InstanceFamilies.TINY ? ExactSolver.optimum(instance) : -1;
             emit(String.format(Locale.ROOT, "INSTANCE family=%s n=%d seed=%d vehicles=%d capacity=%d load=%d"
-                    + " matrixMs=%.1f optimum=%s", instance.family(), n, instance.seed(), instance.fleet().size(),
+                            + " matrixMs=%.1f optimum=%s", instance.family(), n, instance.seed(),
+                    instance.fleet().size(),
                     instance.totalCapacity(), instance.totalLoad(), matrixMs, optimum < 0 ? "-" : optimum));
             Map<String, Result> results = new LinkedHashMap<>();
             for (Configuration configuration : options.configurations()) {
@@ -520,15 +530,6 @@ public final class Evaluation {
                     n - report.unserved(), vehicles, plans.size(), instance.totalCost(plans), report.violations(),
                     kinds, optimum, ms, bytes, SolutionReport.digest(plans), reason);
             return new Result(run, plans);
-        }
-
-        private static boolean isCancel(Throwable e) {
-            for (Throwable t = e; t != null; t = t.getCause()) {
-                if (t instanceof CancelException) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         List<Run> records() {

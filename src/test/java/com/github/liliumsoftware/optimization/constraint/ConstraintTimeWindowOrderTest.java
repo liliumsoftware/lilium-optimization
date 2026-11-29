@@ -84,6 +84,31 @@ class ConstraintTimeWindowOrderTest {
         return plan.getNodes().stream().map(TestNode::getCode).toList();
     }
 
+    private static TestPlan plan(List<TestNode> customers, boolean closed) {
+        List<TestNode> nodes = new ArrayList<>(List.of(O));
+        nodes.addAll(customers);
+        if (closed) {
+            nodes.add(D);
+        }
+        return new TestPlan("R", nodes);
+    }
+
+    private static ConstraintModel windowsAround(Random random, List<TestNode> customers, boolean closed) {
+        List<TestNode> order = new ArrayList<>(customers);
+        Collections.shuffle(order, random);
+        Map<String, Long> service = new HashMap<>();
+        customers.forEach(customer -> service.put(customer.getCode(), 5L));
+        ConstraintModel timing = new ConstraintModel().withServiceTimes(service);
+        List<Long> starts = timing.schedule(plan(order, closed).getNodes()).starts();
+        Map<String, long[]> windows = new HashMap<>();
+        for (int i = 0; i < order.size(); i++) {
+            long width = 40 + random.nextInt(81);
+            long earliest = Math.max(0, starts.get(i) - random.nextInt((int) width));
+            windows.put(order.get(i).getCode(), new long[] {earliest, earliest + width});
+        }
+        return new ConstraintModel().withServiceTimes(service).withTimeWindows(windows).withHorizon(1000);
+    }
+
     @Test
     void twoOptReversesOnlyIntoAFeasibleOrder() {
         ConstraintModel model = lineWindows();
@@ -206,31 +231,6 @@ class ConstraintTimeWindowOrderTest {
         assertThat(improved).as("inputs the checked search improved").isPositive();
         assertThat(strictlyFeasibleOptimumBeaten).as("seeds whose cheapest order is late").isPositive();
         assertThat(broken).as("seeds on which the unchecked search breaks a window").isPositive();
-    }
-
-    private static TestPlan plan(List<TestNode> customers, boolean closed) {
-        List<TestNode> nodes = new ArrayList<>(List.of(O));
-        nodes.addAll(customers);
-        if (closed) {
-            nodes.add(D);
-        }
-        return new TestPlan("R", nodes);
-    }
-
-    private static ConstraintModel windowsAround(Random random, List<TestNode> customers, boolean closed) {
-        List<TestNode> order = new ArrayList<>(customers);
-        Collections.shuffle(order, random);
-        Map<String, Long> service = new HashMap<>();
-        customers.forEach(customer -> service.put(customer.getCode(), 5L));
-        ConstraintModel timing = new ConstraintModel().withServiceTimes(service);
-        List<Long> starts = timing.schedule(plan(order, closed).getNodes()).starts();
-        Map<String, long[]> windows = new HashMap<>();
-        for (int i = 0; i < order.size(); i++) {
-            long width = 40 + random.nextInt(81);
-            long earliest = Math.max(0, starts.get(i) - random.nextInt((int) width));
-            windows.put(order.get(i).getCode(), new long[] {earliest, earliest + width});
-        }
-        return new ConstraintModel().withServiceTimes(service).withTimeWindows(windows).withHorizon(1000);
     }
 
 }

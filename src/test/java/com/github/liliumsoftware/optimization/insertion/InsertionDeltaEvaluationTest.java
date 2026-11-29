@@ -145,6 +145,15 @@ class InsertionDeltaEvaluationTest {
         assertThat(delta.probes()).as("slots probed by %s", what).isLessThanOrEqualTo(full.probes());
     }
 
+    @SafeVarargs
+    private static List<TestNode> join(List<TestNode>... parts) {
+        List<TestNode> route = new ArrayList<>();
+        for (List<TestNode> part : parts) {
+            route.addAll(part);
+        }
+        return route;
+    }
+
     @ParameterizedTest
     @ValueSource(longs = {1, 2, 3, 4, 5, 6})
     void manhattanBatchesAreIdenticalWithAndWithoutTheCapability(long seed) {
@@ -371,15 +380,6 @@ class InsertionDeltaEvaluationTest {
             assertThat(checker.asked).as("an overriding gate replaces the checker").isEmpty();
             assertThat(PlanInvariants.referenceCost(plans.getFirst().getNodes())).isPositive();
         }
-    }
-
-    @SafeVarargs
-    private static List<TestNode> join(List<TestNode>... parts) {
-        List<TestNode> route = new ArrayList<>();
-        for (List<TestNode> part : parts) {
-            route.addAll(part);
-        }
-        return route;
     }
 
     /**

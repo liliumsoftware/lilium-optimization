@@ -139,17 +139,6 @@ public final class ConstraintAlgorithms {
     }
 
     /**
-     * What a {@link #sweep} saw.
-     *
-     * @param runs       the instances the algorithm ran on
-     * @param violations the routes that break a rule, summed over the results
-     * @param changed    the results whose routes differ from the input routes
-     * @param missing    the customers left unserved, summed over the results
-     */
-    public record Stats(long runs, long violations, long changed, long missing) {
-    }
-
-    /**
      * Where the rules are wired.
      */
     public enum Wiring {
@@ -176,97 +165,6 @@ public final class ConstraintAlgorithms {
          */
         public boolean promisesFeasibility() {
             return this != NONE && this != GATE_UNCHECKED_LOCAL_SEARCH;
-        }
-    }
-
-    /**
-     * The result of one run.
-     *
-     * @param plans    the plans returned
-     * @param required the customers the algorithm was asked to serve
-     * @param mayDrop  whether the algorithm documents leaving customers it cannot serve unplanned
-     */
-    public record Outcome(List<TestPlan> plans, List<TestNode> required, boolean mayDrop) {
-
-        public List<TestNode> missing() {
-            Set<String> served = new HashSet<>(PlanInvariants.customersOf(plans).stream().map(TestNode::getCode)
-                    .toList());
-            return required.stream().filter(c -> !served.contains(c.getCode())).toList();
-        }
-    }
-
-    /**
-     * The collaborators of one run, wired per {@link Wiring}.
-     */
-    public static final class Run {
-
-        private final ConstraintInstances.Instance instance;
-        private final Wiring wiring;
-        private final boolean augmentingPaths;
-        private final long seed;
-        private final MatrixCostCalculation calculation;
-
-        Run(ConstraintInstances.Instance instance, Wiring wiring, boolean augmentingPaths, long seed) {
-            this.instance = instance;
-            this.wiring = wiring;
-            this.augmentingPaths = augmentingPaths;
-            this.seed = seed;
-            this.calculation = instance.kind() == ConstraintInstances.Kind.ZONED_CAPACITY
-                    ? instance.calculation(OptimizationType.LOCATION_ZONE, ConstraintInstances.quadrantNeighbors())
-                    : instance.calculation();
-        }
-
-        public ConstraintInstances.Instance instance() {
-            return instance;
-        }
-
-        public MatrixCostCalculation calculation() {
-            return calculation;
-        }
-
-        public OptimizationType optimizationType() {
-            return instance.kind() == ConstraintInstances.Kind.ZONED_CAPACITY
-                    ? OptimizationType.LOCATION_ZONE : OptimizationType.NO_RESTRICTION;
-        }
-
-        public ConstraintAssignment<TestPlan> assignment() {
-            ConstraintAssignment.Scope scope = switch (wiring) {
-                case GATE, GATE_UNCHECKED_LOCAL_SEARCH -> ConstraintAssignment.Scope.UNIT;
-                case ASSIGNMENT -> ConstraintAssignment.Scope.ROUTE;
-                case GATE_ONLY, NONE -> ConstraintAssignment.Scope.NONE;
-            };
-            ConstraintAssignment<TestPlan> assignment = ConstraintAssignment.forPlans(instance.fleet(),
-                    instance.model(), scope);
-            return augmentingPaths ? assignment.withAugmentingPaths() : assignment;
-        }
-
-        /**
-         * The checker of the checker-holding templates, the nested local search and the insertion.
-         */
-        public FeasibilityChecker<TestPlan> checker() {
-            return wiring == Wiring.NONE ? new AlwaysFeasibleChecker() : ConstraintChecker.forPlans(instance.model());
-        }
-
-        /**
-         * The checker for the route gates, or {@code null} to leave them at their default.
-         */
-        public FeasibilityChecker<TestPlan> gate() {
-            return wiring == Wiring.GATE || wiring == Wiring.GATE_ONLY || wiring == Wiring.GATE_UNCHECKED_LOCAL_SEARCH
-                    ? ConstraintChecker.forPlans(instance.model()) : null;
-        }
-
-        public LocalSearchAlgorithm<TestPlan> localSearch() {
-            FeasibilityChecker<TestPlan> checker = wiring == Wiring.GATE_UNCHECKED_LOCAL_SEARCH
-                    ? new AlwaysFeasibleChecker() : checker();
-            return instance.closed() ? new TestTwoOpt(calculation, checker) : new TestOpenTwoOpt(calculation, checker);
-        }
-
-        public TestInsertion insertion(boolean regret) {
-            return new TestInsertion(calculation, checker(), regret);
-        }
-
-        public long seed() {
-            return seed;
         }
     }
 
@@ -534,24 +432,6 @@ public final class ConstraintAlgorithms {
         };
 
         /**
-         * Runs the algorithm with the collaborators of {@code run}.
-         */
-        abstract Outcome run(Run run);
-
-        /**
-         * Whether the algorithm applies to the instance: k-medoids builds open seed routes from one depot, and the
-         * un-merges only act on zoned customers.
-         */
-        public boolean appliesTo(ConstraintInstances.Instance instance) {
-            boolean zoned = instance.kind() == ConstraintInstances.Kind.ZONED_CAPACITY;
-            return switch (this) {
-                case K_MEDOIDS -> !instance.closed() && instance.origins().size() == 1;
-                case SINGLE_UN_MERGE, DOUBLE_UN_MERGE, RELOCATE_ZONE_GROUPS, ALNS_COST_FIRST_ZONE_GROUPS -> zoned;
-                default -> true;
-            };
-        }
-
-        /**
          * The input with every route's customers in their most expensive feasible order (found by enumeration; the
          * routes have at most five customers): a feasible but poor sequence, which the local searches can improve.
          */
@@ -610,6 +490,126 @@ public final class ConstraintAlgorithms {
                 relocate.withRouteFeasibility(run.gate());
             }
             return new Outcome(relocate.apply(run.instance().input()), run.instance().customers(), false);
+        }
+
+        /**
+         * Runs the algorithm with the collaborators of {@code run}.
+         */
+        abstract Outcome run(Run run);
+
+        /**
+         * Whether the algorithm applies to the instance: k-medoids builds open seed routes from one depot, and the
+         * un-merges only act on zoned customers.
+         */
+        public boolean appliesTo(ConstraintInstances.Instance instance) {
+            boolean zoned = instance.kind() == ConstraintInstances.Kind.ZONED_CAPACITY;
+            return switch (this) {
+                case K_MEDOIDS -> !instance.closed() && instance.origins().size() == 1;
+                case SINGLE_UN_MERGE, DOUBLE_UN_MERGE, RELOCATE_ZONE_GROUPS, ALNS_COST_FIRST_ZONE_GROUPS -> zoned;
+                default -> true;
+            };
+        }
+    }
+
+    /**
+     * What a {@link #sweep} saw.
+     *
+     * @param runs       the instances the algorithm ran on
+     * @param violations the routes that break a rule, summed over the results
+     * @param changed    the results whose routes differ from the input routes
+     * @param missing    the customers left unserved, summed over the results
+     */
+    public record Stats(long runs, long violations, long changed, long missing) {
+    }
+
+    /**
+     * The result of one run.
+     *
+     * @param plans    the plans returned
+     * @param required the customers the algorithm was asked to serve
+     * @param mayDrop  whether the algorithm documents leaving customers it cannot serve unplanned
+     */
+    public record Outcome(List<TestPlan> plans, List<TestNode> required, boolean mayDrop) {
+
+        public List<TestNode> missing() {
+            Set<String> served = new HashSet<>(PlanInvariants.customersOf(plans).stream().map(TestNode::getCode)
+                    .toList());
+            return required.stream().filter(c -> !served.contains(c.getCode())).toList();
+        }
+    }
+
+    /**
+     * The collaborators of one run, wired per {@link Wiring}.
+     */
+    public static final class Run {
+
+        private final ConstraintInstances.Instance instance;
+        private final Wiring wiring;
+        private final boolean augmentingPaths;
+        private final long seed;
+        private final MatrixCostCalculation calculation;
+
+        Run(ConstraintInstances.Instance instance, Wiring wiring, boolean augmentingPaths, long seed) {
+            this.instance = instance;
+            this.wiring = wiring;
+            this.augmentingPaths = augmentingPaths;
+            this.seed = seed;
+            this.calculation = instance.kind() == ConstraintInstances.Kind.ZONED_CAPACITY
+                    ? instance.calculation(OptimizationType.LOCATION_ZONE, ConstraintInstances.quadrantNeighbors())
+                    : instance.calculation();
+        }
+
+        public ConstraintInstances.Instance instance() {
+            return instance;
+        }
+
+        public MatrixCostCalculation calculation() {
+            return calculation;
+        }
+
+        public OptimizationType optimizationType() {
+            return instance.kind() == ConstraintInstances.Kind.ZONED_CAPACITY
+                    ? OptimizationType.LOCATION_ZONE : OptimizationType.NO_RESTRICTION;
+        }
+
+        public ConstraintAssignment<TestPlan> assignment() {
+            ConstraintAssignment.Scope scope = switch (wiring) {
+                case GATE, GATE_UNCHECKED_LOCAL_SEARCH -> ConstraintAssignment.Scope.UNIT;
+                case ASSIGNMENT -> ConstraintAssignment.Scope.ROUTE;
+                case GATE_ONLY, NONE -> ConstraintAssignment.Scope.NONE;
+            };
+            ConstraintAssignment<TestPlan> assignment = ConstraintAssignment.forPlans(instance.fleet(),
+                    instance.model(), scope);
+            return augmentingPaths ? assignment.withAugmentingPaths() : assignment;
+        }
+
+        /**
+         * The checker of the checker-holding templates, the nested local search and the insertion.
+         */
+        public FeasibilityChecker<TestPlan> checker() {
+            return wiring == Wiring.NONE ? new AlwaysFeasibleChecker() : ConstraintChecker.forPlans(instance.model());
+        }
+
+        /**
+         * The checker for the route gates, or {@code null} to leave them at their default.
+         */
+        public FeasibilityChecker<TestPlan> gate() {
+            return wiring == Wiring.GATE || wiring == Wiring.GATE_ONLY || wiring == Wiring.GATE_UNCHECKED_LOCAL_SEARCH
+                    ? ConstraintChecker.forPlans(instance.model()) : null;
+        }
+
+        public LocalSearchAlgorithm<TestPlan> localSearch() {
+            FeasibilityChecker<TestPlan> checker = wiring == Wiring.GATE_UNCHECKED_LOCAL_SEARCH
+                    ? new AlwaysFeasibleChecker() : checker();
+            return instance.closed() ? new TestTwoOpt(calculation, checker) : new TestOpenTwoOpt(calculation, checker);
+        }
+
+        public TestInsertion insertion(boolean regret) {
+            return new TestInsertion(calculation, checker(), regret);
+        }
+
+        public long seed() {
+            return seed;
         }
     }
 

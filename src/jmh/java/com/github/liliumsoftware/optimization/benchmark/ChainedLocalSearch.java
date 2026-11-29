@@ -30,8 +30,7 @@ final class ChainedLocalSearch extends LocalSearchAlgorithm<TestPlan> {
 
     private final List<LocalSearchAlgorithm<TestPlan>> stages;
 
-    @SafeVarargs
-    ChainedLocalSearch(LocalSearchAlgorithm<TestPlan>... stages) {
+    @SafeVarargs ChainedLocalSearch(LocalSearchAlgorithm<TestPlan>... stages) {
         this.stages = List.of(stages);
     }
 

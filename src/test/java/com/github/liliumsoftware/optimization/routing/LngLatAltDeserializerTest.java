@@ -46,31 +46,6 @@ class LngLatAltDeserializerTest {
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "[1,\"abc\"]",                                                // a string that is not a number
-            "[1,null]",                                                   // a null element
-            "[1,true]",                                                   // a boolean element
-            "[1,[2]]",                                                    // a nested array
-            "[]",                                                         // no element at all
-            "[1]",                                                        // longitude only
-            "[1,2,\"NaN\",4]",                                            // extras without an altitude
-            "[1,2,3,\"Infinity\"]",                                       // a non-finite extra
-            "5",                                                          // neither an array nor an object
-            "\"1,2\"",
-            "{}",                                                         // legacy object without coordinates
-            "{\"longitude\":51}",                                         // ... without a latitude
-            "{\"latitude\":35}",                                          // ... without a longitude
-            "{\"longitude\":1,\"latitude\":2,\"additionalElements\":5}",  // extras that are not an array
-            "{\"longitude\":1,\"latitude\":2,\"additionalElements\":[4]}", // extras without an altitude
-            "{\"longitude\":\"east\",\"latitude\":2}"                     // a longitude that is not a number
-    })
-    void malformedCoordinatesFailWithADatabindException(String json) {
-        assertThatThrownBy(() -> mapper.readValue(json, LngLatAlt.class))
-                .as(json)
-                .isInstanceOf(DatabindException.class);
-    }
-
     /**
      * Malformed input paired with the text that tells its kind of failure apart from the others.
      */
@@ -104,6 +79,31 @@ class LngLatAltDeserializerTest {
                 Arguments.of("[1,null]", "`java.lang.Double` from Null value"),
                 Arguments.of("{\"longitude\":null,\"latitude\":2}", "`java.lang.Double` from Null value"),
                 Arguments.of("[1,[2]]", "`java.lang.Double` from Array value"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "[1,\"abc\"]",                                                // a string that is not a number
+            "[1,null]",                                                   // a null element
+            "[1,true]",                                                   // a boolean element
+            "[1,[2]]",                                                    // a nested array
+            "[]",                                                         // no element at all
+            "[1]",                                                        // longitude only
+            "[1,2,\"NaN\",4]",                                            // extras without an altitude
+            "[1,2,3,\"Infinity\"]",                                       // a non-finite extra
+            "5",                                                          // neither an array nor an object
+            "\"1,2\"",
+            "{}",                                                         // legacy object without coordinates
+            "{\"longitude\":51}",                                         // ... without a latitude
+            "{\"latitude\":35}",                                          // ... without a longitude
+            "{\"longitude\":1,\"latitude\":2,\"additionalElements\":5}",  // extras that are not an array
+            "{\"longitude\":1,\"latitude\":2,\"additionalElements\":[4]}", // extras without an altitude
+            "{\"longitude\":\"east\",\"latitude\":2}"                     // a longitude that is not a number
+    })
+    void malformedCoordinatesFailWithADatabindException(String json) {
+        assertThatThrownBy(() -> mapper.readValue(json, LngLatAlt.class))
+                .as(json)
+                .isInstanceOf(DatabindException.class);
     }
 
     @ParameterizedTest

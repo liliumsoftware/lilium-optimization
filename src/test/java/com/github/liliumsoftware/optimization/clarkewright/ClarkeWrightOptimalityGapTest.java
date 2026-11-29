@@ -62,26 +62,6 @@ class ClarkeWrightOptimalityGapTest {
     private static final TestNode ORIGIN = TestNode.origin("O", 0, 0);
     private static final TestNode DEPOT = TestNode.destination("Z", 0, 0);
 
-    /**
-     * The kinds of cost matrix the comparison runs on.
-     */
-    enum Costs {
-        MANHATTAN, SYMMETRIC, ASYMMETRIC;
-
-        MatrixOracle oracle(Random random, List<TestNode> nodes) {
-            if (this != MANHATTAN) {
-                return MatrixOracle.random(random, nodes, 100, this == SYMMETRIC);
-            }
-            long[][] costs = new long[nodes.size()][nodes.size()];
-            for (int i = 0; i < nodes.size(); i++) {
-                for (int j = 0; j < nodes.size(); j++) {
-                    costs[i][j] = nodes.get(i).manhattanTo(nodes.get(j));
-                }
-            }
-            return new MatrixOracle(nodes, costs);
-        }
-    }
-
     @ParameterizedTest
     @EnumSource(Costs.class)
     void theConstructionIsValidAndNeverCheaperThanTheBruteForceOptimum(Costs kind) {
@@ -130,6 +110,26 @@ class ClarkeWrightOptimalityGapTest {
         // The comparison must keep happening; the gap itself (see the class description) is reported, not required.
         assertThat(complete).as("%s: instances with every customer served, %d optimal, total cost %d against %d,"
                 + " worst ratio %.3f", kind, optimal, totalCost, totalOptimum, worst).isGreaterThan(100);
+    }
+
+    /**
+     * The kinds of cost matrix the comparison runs on.
+     */
+    enum Costs {
+        MANHATTAN, SYMMETRIC, ASYMMETRIC;
+
+        MatrixOracle oracle(Random random, List<TestNode> nodes) {
+            if (this != MANHATTAN) {
+                return MatrixOracle.random(random, nodes, 100, this == SYMMETRIC);
+            }
+            long[][] costs = new long[nodes.size()][nodes.size()];
+            for (int i = 0; i < nodes.size(); i++) {
+                for (int j = 0; j < nodes.size(); j++) {
+                    costs[i][j] = nodes.get(i).manhattanTo(nodes.get(j));
+                }
+            }
+            return new MatrixOracle(nodes, costs);
+        }
     }
 
 }

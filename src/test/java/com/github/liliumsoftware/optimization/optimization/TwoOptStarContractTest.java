@@ -78,6 +78,16 @@ class TwoOptStarContractTest {
         return closed ? Problems.randomClosed(seed, 28, 10, SEATS, 200) : Problems.random(seed, 28, 10, SEATS, 200);
     }
 
+    private static Set<String> nearest(Problems.Problem problem, TestNode from, int k) {
+        List<TestNode> all = problem.allNodes();
+        Set<String> codes = new HashSet<>();
+        all.stream().filter(node -> !node.getCode().equals(from.getCode()))
+                .sorted(Comparator.comparingLong((TestNode node) -> PlanInvariants.edgeCost(from, node))
+                        .thenComparingInt(all::indexOf))
+                .limit(k).forEach(node -> codes.add(node.getCode()));
+        return codes;
+    }
+
     @ParameterizedTest
     @CsvSource({"1, true", "2, false", "3, true", "4, false"})
     void bothEvaluationPathsReachTheSameLocalOptimum(long seed, boolean closed) {
@@ -157,16 +167,6 @@ class TwoOptStarContractTest {
                             || firstEdge && nearest(problem, a.get(i - 1), k).contains(b.get(j).getCode())
                             || secondEdge && nearest(problem, b.get(j - 1), k).contains(a.get(i).getCode());
                 })).as("improving admissible tail exchange").isNull();
-    }
-
-    private static Set<String> nearest(Problems.Problem problem, TestNode from, int k) {
-        List<TestNode> all = problem.allNodes();
-        Set<String> codes = new HashSet<>();
-        all.stream().filter(node -> !node.getCode().equals(from.getCode()))
-                .sorted(Comparator.comparingLong((TestNode node) -> PlanInvariants.edgeCost(from, node))
-                        .thenComparingInt(all::indexOf))
-                .limit(k).forEach(node -> codes.add(node.getCode()));
-        return codes;
     }
 
     @Test

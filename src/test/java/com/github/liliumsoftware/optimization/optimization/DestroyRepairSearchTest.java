@@ -110,6 +110,33 @@ class DestroyRepairSearchTest {
         return calculation;
     }
 
+    /**
+     * A pair that only moves together: u (0,100) and v (0,101) form P1 (zone ZA) = 101; w (0,90) forms P2 (zone ZB)
+     * = 90: 191. ZB lists ZA, ZA does not list ZB, so w can never join P1. One stop alone does not pay: u behind w
+     * gives [O, v] (101) + [O, w, u] (100) = 201, v behind w gives [O, u] (100) + [O, w, v] (101) = 201. Only the two
+     * together would: P1 is emptied and P2 [O, w, u, v] = 101. That needs a chain of two.
+     */
+    private static List<TestPlan> pairThatOnlyMovesTogether(TestAssignment assignment) {
+        TestNode u = TestNode.customer("u", "ZA", 0, 100);
+        TestNode v = TestNode.customer("v", "ZA", 0, 101);
+        TestNode w = TestNode.customer("w", "ZB", 0, 90);
+        List<TestPlan> plans = assigned(assignment, new TestPlan("P1", List.of(ORIGIN, u, v), "ZA"),
+                new TestPlan("P2", List.of(ORIGIN, w), "ZB"));
+        assertThat(PlanInvariants.referenceTotalCost(plans)).isEqualTo(191);
+        return plans;
+    }
+
+    private static MatrixCostCalculation zonedCalculationOf(List<TestPlan> plans) {
+        List<TestNode> nodes = new ArrayList<>(List.of(ORIGIN));
+        nodes.addAll(PlanInvariants.customersOf(plans));
+        MatrixCostCalculation calculation = new MatrixCostCalculation(OptimizationType.LOCATION_ZONE,
+                Map.of("ZA", List.of("ZA"), "ZB", List.of("ZB", "ZA")));
+        calculation.initializeCostMatrix(nodes);
+        return calculation;
+    }
+
+    // ---------------------------------------------------------------- chain length
+
     @Test
     void theRankedStepCommitsTheBestChainOfAStartNotTheLastImprovingOne() {
         // Only u reaches the threshold, so the ranked step probes the chains starting at u and nothing else; the
@@ -139,33 +166,6 @@ class DestroyRepairSearchTest {
 
         assertThat(routes(result)).containsExactly(List.of("P1", "v", "t"), List.of("P2", "u", "w"));
         assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(160);
-    }
-
-    // ---------------------------------------------------------------- chain length
-
-    /**
-     * A pair that only moves together: u (0,100) and v (0,101) form P1 (zone ZA) = 101; w (0,90) forms P2 (zone ZB)
-     * = 90: 191. ZB lists ZA, ZA does not list ZB, so w can never join P1. One stop alone does not pay: u behind w
-     * gives [O, v] (101) + [O, w, u] (100) = 201, v behind w gives [O, u] (100) + [O, w, v] (101) = 201. Only the two
-     * together would: P1 is emptied and P2 [O, w, u, v] = 101. That needs a chain of two.
-     */
-    private static List<TestPlan> pairThatOnlyMovesTogether(TestAssignment assignment) {
-        TestNode u = TestNode.customer("u", "ZA", 0, 100);
-        TestNode v = TestNode.customer("v", "ZA", 0, 101);
-        TestNode w = TestNode.customer("w", "ZB", 0, 90);
-        List<TestPlan> plans = assigned(assignment, new TestPlan("P1", List.of(ORIGIN, u, v), "ZA"),
-                new TestPlan("P2", List.of(ORIGIN, w), "ZB"));
-        assertThat(PlanInvariants.referenceTotalCost(plans)).isEqualTo(191);
-        return plans;
-    }
-
-    private static MatrixCostCalculation zonedCalculationOf(List<TestPlan> plans) {
-        List<TestNode> nodes = new ArrayList<>(List.of(ORIGIN));
-        nodes.addAll(PlanInvariants.customersOf(plans));
-        MatrixCostCalculation calculation = new MatrixCostCalculation(OptimizationType.LOCATION_ZONE,
-                Map.of("ZA", List.of("ZA"), "ZB", List.of("ZB", "ZA")));
-        calculation.initializeCostMatrix(nodes);
-        return calculation;
     }
 
     @Test

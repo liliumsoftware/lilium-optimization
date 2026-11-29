@@ -40,15 +40,6 @@ public final class TailExchangeOracle {
     }
 
     /**
-     * Whether cut {@code (i, j)} between the routes at {@code first} and {@code second} may be tried at all (the
-     * candidate-list restriction); {@code (first, second, i, j) -> true} for the full neighbourhood.
-     */
-    @FunctionalInterface
-    public interface CutFilter {
-        boolean admits(int first, int second, int i, int j);
-    }
-
-    /**
      * The first improving neighbour in (pair, i, j) order, described, or {@code null} when {@code routes} is a local
      * optimum of the neighbourhood restricted by the predicates.
      *
@@ -124,6 +115,15 @@ public final class TailExchangeOracle {
             route.add(own.getLast());
         }
         return route;
+    }
+
+    /**
+     * Whether cut {@code (i, j)} between the routes at {@code first} and {@code second} may be tried at all (the
+     * candidate-list restriction); {@code (first, second, i, j) -> true} for the full neighbourhood.
+     */
+    @FunctionalInterface
+    public interface CutFilter {
+        boolean admits(int first, int second, int i, int j);
     }
 
 }

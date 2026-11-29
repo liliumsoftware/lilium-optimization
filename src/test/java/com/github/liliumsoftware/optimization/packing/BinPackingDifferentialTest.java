@@ -177,6 +177,16 @@ class BinPackingDifferentialTest {
         return bins;
     }
 
+    private static List<TestBin> copies(TestBin bin, int count) {
+        List<TestBin> copies = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            TestBin copy = bin.copy();
+            copy.setIndex(i);
+            copies.add(copy);
+        }
+        return copies;
+    }
+
     @Test
     void packPlacesEveryBinExactlyWhereThePlainScanDoes() {
         Random random = new Random(20261119);
@@ -254,16 +264,6 @@ class BinPackingDifferentialTest {
             positive += expected > 1 ? 1 : 0;
         }
         assertThat(positive).as("trials in which several copies fit").isGreaterThan(50);
-    }
-
-    private static List<TestBin> copies(TestBin bin, int count) {
-        List<TestBin> copies = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            TestBin copy = bin.copy();
-            copy.setIndex(i);
-            copies.add(copy);
-        }
-        return copies;
     }
 
     @Test

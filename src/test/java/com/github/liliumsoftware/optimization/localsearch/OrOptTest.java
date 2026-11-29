@@ -87,6 +87,21 @@ class OrOptTest {
         return nodes.stream().map(TestNode::getCode).toList();
     }
 
+    private static AbstractOrOptAlgorithm<TestPlan, TestNode> pinned(MatrixCostCalculation calculation, int length,
+            TestNode x, TestNode y) {
+        return new AbstractOrOptAlgorithm<>(calculation, new AlwaysFeasibleChecker(), length, false) {
+            @Override
+            protected boolean supports(TestPlan plan, int i, int j) {
+                return plan.getNodes().get(i).equals(x) || plan.getNodes().get(i).equals(y);
+            }
+
+            @Override
+            protected TestPlan getPlan(TestPlan plan, List<TestNode> nodes) {
+                return plan.withNodes(nodes);
+            }
+        };
+    }
+
     /**
      * Open route O A C B = 10 + 20 + 10 = 40. In search order: from A, [A C B] has no other slot, [A C] at the end
      * gives O B A C = 50, [A] gives O C A B = 60 and O C B A = 50; from C, [C B] in front gives O C B A = 50, [C] in
@@ -271,21 +286,6 @@ class OrOptTest {
 
         assertThat(codes(singles.apply(plan(O, x, y, A)).getNodes())).containsExactly("O", "X", "Y", "A");
         assertThat(codes(pairs.apply(plan(O, x, y, A)).getNodes())).containsExactly("O", "A", "X", "Y");
-    }
-
-    private static AbstractOrOptAlgorithm<TestPlan, TestNode> pinned(MatrixCostCalculation calculation, int length,
-            TestNode x, TestNode y) {
-        return new AbstractOrOptAlgorithm<>(calculation, new AlwaysFeasibleChecker(), length, false) {
-            @Override
-            protected boolean supports(TestPlan plan, int i, int j) {
-                return plan.getNodes().get(i).equals(x) || plan.getNodes().get(i).equals(y);
-            }
-
-            @Override
-            protected TestPlan getPlan(TestPlan plan, List<TestNode> nodes) {
-                return plan.withNodes(nodes);
-            }
-        };
     }
 
     @ParameterizedTest

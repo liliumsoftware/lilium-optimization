@@ -71,7 +71,7 @@ class TwoOptStarOracleTest {
 
     @ParameterizedTest
     @CsvSource({"1, false, false, false", "2, true, false, false", "3, false, true, false", "4, false, false, true",
-                "5, false, true, true", "6, true, true, true"})
+            "5, false, true, true", "6, true, true, true"})
     void theResultIsALocalOptimumOfTheTailExchangeNeighbourhood(long seed, boolean symmetric, boolean rule,
             boolean zones) {
         Random random = new Random(seed);
@@ -213,7 +213,7 @@ class TwoOptStarOracleTest {
         ExplicitMatrixCostCalculation calculation(boolean additive) {
             return zoned
                     ? oracle.calculation(additive, OptimizationType.LOCATION_ZONE,
-                            Map.of("Z1", List.of("Z1"), "Z2", List.of("Z2", "Z1")))
+                    Map.of("Z1", List.of("Z1"), "Z2", List.of("Z2", "Z1")))
                     : oracle.calculation(additive);
         }
 

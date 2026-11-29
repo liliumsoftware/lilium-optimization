@@ -145,6 +145,26 @@ class TwoOptDeltaEvaluationTest {
         assertThat(delta.built()).as("candidates built by %s", what).isLessThanOrEqualTo(full.built());
     }
 
+    private static List<TestNode> byCode(List<TestNode> nodes, List<String> codes) {
+        return codes.stream().map(code -> nodes.stream().filter(n -> n.getCode().equals(code)).findFirst()
+                .orElseThrow()).toList();
+    }
+
+    @SafeVarargs
+    private static List<TestNode> join(List<TestNode>... parts) {
+        List<TestNode> route = new ArrayList<>();
+        for (List<TestNode> part : parts) {
+            route.addAll(part);
+        }
+        return route;
+    }
+
+    private static List<TestNode> reversed(List<TestNode> stretch) {
+        List<TestNode> reversed = new ArrayList<>(stretch);
+        Collections.reverse(reversed);
+        return reversed;
+    }
+
     @ParameterizedTest
     @ValueSource(longs = {1, 2, 3, 4})
     void manhattanSearchesAreIdenticalWithAndWithoutTheCapability(long seed) {
@@ -390,6 +410,7 @@ class TwoOptDeltaEvaluationTest {
         for (List<TestNode> route : shapes(customers)) {
             CachedCostPlan plan = new CachedCostPlan("P", route);
             RouteEdgeSums<CachedCostPlan, TestNode> sums = RouteEdgeSums.of(calculation, plan, oracle.cost(route));
+            assertThat(sums).isNotNull();
             int end = route.getLast() == DEPOT ? route.size() - 1 : route.size();
             for (int i = 0; i < route.size(); i++) {
                 for (int j = i + 2; j <= end; j++) {
@@ -452,26 +473,6 @@ class TwoOptDeltaEvaluationTest {
                     route))).isLessThan(plan.getCost()));
             assertThat(checker.asked).as("an overriding gate replaces the checker").isEmpty();
         }
-    }
-
-    private static List<TestNode> byCode(List<TestNode> nodes, List<String> codes) {
-        return codes.stream().map(code -> nodes.stream().filter(n -> n.getCode().equals(code)).findFirst()
-                .orElseThrow()).toList();
-    }
-
-    @SafeVarargs
-    private static List<TestNode> join(List<TestNode>... parts) {
-        List<TestNode> route = new ArrayList<>();
-        for (List<TestNode> part : parts) {
-            route.addAll(part);
-        }
-        return route;
-    }
-
-    private static List<TestNode> reversed(List<TestNode> stretch) {
-        List<TestNode> reversed = new ArrayList<>(stretch);
-        Collections.reverse(reversed);
-        return reversed;
     }
 
     /**

@@ -50,6 +50,16 @@ class ZoneSplitPlanZoneTest {
     private final TestNode b1 = TestNode.customer("b1", "Z3", 100, 90, 1);
     private final TestNode b2 = TestNode.customer("b2", "Z3", 100, 110, 1);
 
+    private static Map<String, List<String>> ownZonesAreNeighbours() {
+        return Map.of("Z1", List.of("Z1", "Z2"), "Z2", List.of("Z2", "Z1", "Z3"), "Z3", List.of("Z3"));
+    }
+
+    private static TestRelocate relocate(MatrixCostCalculation calculation, TestAssignment assignment) {
+        return new TestRelocate(calculation, assignment, new RecostingLocalSearch(calculation),
+                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), ExchangeRelocateType.INSERTION, 6,
+                1);
+    }
+
     private TestPlan plan(String code, String zone, TestNode... customers) {
         List<TestNode> nodes = new ArrayList<>(List.of(origin));
         nodes.addAll(List.of(customers));
@@ -68,16 +78,6 @@ class ZoneSplitPlanZoneTest {
      */
     private List<TestPlan> plansWithNeighbouringOwnZones() {
         return new ArrayList<>(List.of(plan("A", "Z1", a1, a2), plan("B", "Z2", b1, b2)));
-    }
-
-    private static Map<String, List<String>> ownZonesAreNeighbours() {
-        return Map.of("Z1", List.of("Z1", "Z2"), "Z2", List.of("Z2", "Z1", "Z3"), "Z3", List.of("Z3"));
-    }
-
-    private static TestRelocate relocate(MatrixCostCalculation calculation, TestAssignment assignment) {
-        return new TestRelocate(calculation, assignment, new RecostingLocalSearch(calculation),
-                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), ExchangeRelocateType.INSERTION, 6,
-                1);
     }
 
     @Test

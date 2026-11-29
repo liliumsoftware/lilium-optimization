@@ -28,17 +28,17 @@ import java.util.function.Predicate;
  */
 public final class ExposedBaseAlgorithm extends BaseAlgorithm {
 
+    public static boolean changedRoutesFeasible(List<TestPlan> before, List<TestPlan> after, int removedIndex,
+            Predicate<TestPlan> gate) {
+        return areChangedRoutesFeasible(before, after, removedIndex, gate);
+    }
+
     public boolean equalCollections(Collection<?> a, Collection<?> b) {
         return isEqualCollection(a, b);
     }
 
     public void triggerCheckCancel() {
         checkCancel();
-    }
-
-    public static boolean changedRoutesFeasible(List<TestPlan> before, List<TestPlan> after, int removedIndex,
-            Predicate<TestPlan> gate) {
-        return areChangedRoutesFeasible(before, after, removedIndex, gate);
     }
 
 }

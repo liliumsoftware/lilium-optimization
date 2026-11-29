@@ -188,14 +188,13 @@ public final class SavingsScalabilityReport {
                     OptimizationType.NO_RESTRICTION);
         }
         Class<?> granular = Class.forName(GRANULAR);
-        Constructor<?> constructor = null;
         for (Constructor<?> candidate : granular.getConstructors()) {
             if (candidate.getParameterCount() == 5) {
-                constructor = candidate;
+                return (AbstractClarkeWrightAlgorithm<TestPlan, TestNode>) candidate.newInstance(calculation,
+                        assignment, localSearch, problem.destination(), neighbors);
             }
         }
-        return (AbstractClarkeWrightAlgorithm<TestPlan, TestNode>) constructor.newInstance(calculation, assignment,
-                localSearch, problem.destination(), neighbors);
+        throw new NoSuchMethodException(granular.getName() + " has no five-argument constructor");
     }
 
     private static Object savings(AbstractClarkeWrightAlgorithm<TestPlan, TestNode> clarkeWright,

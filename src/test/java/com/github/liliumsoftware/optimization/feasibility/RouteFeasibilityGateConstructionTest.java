@@ -66,6 +66,20 @@ class RouteFeasibilityGateConstructionTest {
 
     // ---------------------------------------------------------------- construction
 
+    private static List<TestNode> removeEveryThirdCustomer(List<TestPlan> plans) {
+        List<TestNode> removed = new ArrayList<>();
+        int position = 0;
+        for (TestPlan plan : plans) {
+            for (TestNode customer : new ArrayList<>(plan.getCustomers())) {
+                if (position++ % 3 == 2 && plan.getCustomerCount() > 1) {
+                    plan.getNodes().remove(customer);
+                    removed.add(customer);
+                }
+            }
+        }
+        return removed;
+    }
+
     @ParameterizedTest(name = "closed={0}")
     @ValueSource(booleans = {false, true})
     void clarkeWrightNeverMergesIntoABrokenRoute(boolean closed) {
@@ -149,6 +163,8 @@ class RouteFeasibilityGateConstructionTest {
         assertThat(ungatedViolations).isPositive();
     }
 
+    // ---------------------------------------------------------------- the templates that hold a checker
+
     @ParameterizedTest(name = "closed={0}")
     @ValueSource(booleans = {false, true})
     void kMedoidsNeverSeedsOrEnlargesABrokenRoute(boolean closed) {
@@ -172,8 +188,6 @@ class RouteFeasibilityGateConstructionTest {
         }
         assertThat(ungatedViolations).isPositive();
     }
-
-    // ---------------------------------------------------------------- the templates that hold a checker
 
     @ParameterizedTest(name = "closed={0}")
     @ValueSource(booleans = {false, true})
@@ -229,20 +243,6 @@ class RouteFeasibilityGateConstructionTest {
             }
         }
         assertThat(ungatedViolations).isPositive();
-    }
-
-    private static List<TestNode> removeEveryThirdCustomer(List<TestPlan> plans) {
-        List<TestNode> removed = new ArrayList<>();
-        int position = 0;
-        for (TestPlan plan : plans) {
-            for (TestNode customer : new ArrayList<>(plan.getCustomers())) {
-                if (position++ % 3 == 2 && plan.getCustomerCount() > 1) {
-                    plan.getNodes().remove(customer);
-                    removed.add(customer);
-                }
-            }
-        }
-        return removed;
     }
 
     /**

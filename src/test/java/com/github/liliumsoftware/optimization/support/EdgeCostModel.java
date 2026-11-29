@@ -23,7 +23,7 @@ import java.util.List;
  * the Manhattan distance of the node coordinates (road distances with a detour factor, asymmetric costs, …).
  *
  * <p>It is the single source of truth for such an instance: {@link MatrixCostCalculation#MatrixCostCalculation(
- * EdgeCostModel)} builds the library's cost matrix from it, a {@link TestPlan} given the model
+ *EdgeCostModel)} builds the library's cost matrix from it, a {@link TestPlan} given the model
  * ({@link TestPlan#setEdgeCosts}) derives its live cost from it, and the evaluation oracle sums it directly
  * ({@link #routeCost}), never through the library's matrix. Without a model both fixtures keep their Manhattan
  * definition ({@link PlanInvariants#edgeCost}).

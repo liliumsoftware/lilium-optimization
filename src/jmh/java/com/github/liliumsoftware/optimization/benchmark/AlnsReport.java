@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Compares ALNS with the existing descent pipeline on identical seeded instances: Clarke-Wright with 2-opt (the start),
@@ -156,14 +157,15 @@ public final class AlnsReport {
                 .withRemoval(defaults.minRemovalFraction(), defaults.maxRemovalFraction(),
                         Integer.getInteger("alns.maxRemoval", defaults.maxRemovalCount()))
                 .withAcceptance(AlnsAcceptance.valueOf(System.getProperty("alns.acceptance",
-                        defaults.acceptance().name())), Double.parseDouble(System.getProperty(
-                        "alns.startTemperatureControl", String.valueOf(defaults.startTemperatureControl()))),
+                                defaults.acceptance().name())), Double.parseDouble(System.getProperty(
+                                "alns.startTemperatureControl", String.valueOf(defaults.startTemperatureControl()))),
                         AlnsParameters.geometricCoolingRate(0.002, Math.max(1, iterations)));
+        Predicate<TestPlan> countingGate = plan -> {
+            counters.gated++;
+            return true;
+        };
         TestAlns alns = new TestAlns(calculation, problem.assignment(), Algorithms.twoOpt(calculation), repairs,
-                parameters).gate(plan -> {
-                    counters.gated++;
-                    return true;
-                });
+                parameters).gate(countingGate);
         if (Boolean.getBoolean("alns.openRoutes")) {
             alns.opensRoutes(problem.origin(), problem.destination());
         }

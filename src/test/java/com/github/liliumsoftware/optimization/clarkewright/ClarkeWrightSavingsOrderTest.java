@@ -32,6 +32,7 @@ import java.util.Random;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 
 /**
  * Pins the order of the savings list: best value first, then (for β &gt; 0, where both orientations of a pair share a
@@ -115,9 +116,8 @@ class ClarkeWrightSavingsOrderTest {
                         if (!saving.origin().getCode().equals(ranked.from())
                                 || !saving.destination().getCode().equals(ranked.to())
                                 || saving.value() != ranked.value()) {
-                            assertThat(saving).as("saving %s of %s customers, routes ending at %s, lambda %s, beta %s;"
-                                    + " expected %s", i, count, routeEnd, lambdaBeta[0], lambdaBeta[1], ranked)
-                                    .isNull();
+                            fail("saving %s of %s customers, routes ending at %s, lambda %s, beta %s;"
+                                    + " expected %s", i, count, routeEnd, lambdaBeta[0], lambdaBeta[1], ranked);
                         }
                         if (i > 0 && ranked.tiesWith(expected.get(i - 1))) {
                             fullTies++;

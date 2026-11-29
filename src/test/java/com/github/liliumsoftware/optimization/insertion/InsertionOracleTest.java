@@ -55,12 +55,6 @@ class InsertionOracleTest {
     private static final TestNode ORIGIN = TestNode.origin("O", 0, 0);
     private static final TestNode DEPOT = TestNode.destination("Z", 0, 0);
 
-    /**
-     * The independent expectation: where {@code customer} goes and what it costs.
-     */
-    private record Expected(int plan, List<TestNode> route, long delta) {
-    }
-
     private static Expected cheapestSlot(MatrixOracle oracle, List<CachedCostPlan> plans, TestNode customer) {
         Expected best = null;
         for (int p = 0; p < plans.size(); p++) {
@@ -229,6 +223,12 @@ class InsertionOracleTest {
                 .containsExactly(List.of("O", "P1", "X"), List.of("O", "P2", "Y"), List.of("O", "P3"));
         assertThat(oracle.totalCost(plans)).isEqualTo(15 + 15 + 10);
         oracle.assertCachedCostsAreTruthful(plans);
+    }
+
+    /**
+     * The independent expectation: where {@code customer} goes and what it costs.
+     */
+    private record Expected(int plan, List<TestNode> route, long delta) {
     }
 
 }

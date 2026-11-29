@@ -61,6 +61,10 @@ public final class TestAlns extends AbstractAlnsAlgorithm<TestPlan, TestNode> {
         super(costCalculation, trackableAssignment, localSearchAlgorithm, repairAlgorithms, parameters);
     }
 
+    private static boolean hasCode(List<TestPlan> plans, String code) {
+        return plans.stream().anyMatch(plan -> plan.getCode().equals(code));
+    }
+
     /**
      * Lets the repair open new routes {@code [origin, destination]} ({@code destination} may be {@code null} for open
      * routes).
@@ -125,10 +129,6 @@ public final class TestAlns extends AbstractAlnsAlgorithm<TestPlan, TestNode> {
             nodes.add(destination);
         }
         return new TestPlan("alns-" + number, nodes);
-    }
-
-    private static boolean hasCode(List<TestPlan> plans, String code) {
-        return plans.stream().anyMatch(plan -> plan.getCode().equals(code));
     }
 
     @Override

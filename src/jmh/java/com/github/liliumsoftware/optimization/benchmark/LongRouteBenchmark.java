@@ -75,19 +75,6 @@ public class LongRouteBenchmark {
     private MatrixCostCalculation calculation;
     private TestPlan route;
 
-    /**
-     * Builds the nearest-neighbour route.
-     */
-    @Setup
-    public void setUp() {
-        BenchmarkInstance instance = InstanceFamilies.generate(Family.UNIFORM, 1, stops);
-        calculation = instance.calculation();
-        if (additive) {
-            calculation.declareEdgeAdditive();
-        }
-        route = instance.plan("route", nearestNeighbourOrder(instance));
-    }
-
     static List<TestNode> nearestNeighbourOrder(BenchmarkInstance instance) {
         List<TestNode> left = new ArrayList<>(instance.customers());
         List<TestNode> order = new ArrayList<>(left.size());
@@ -103,6 +90,19 @@ public class LongRouteBenchmark {
             order.add(at);
         }
         return order;
+    }
+
+    /**
+     * Builds the nearest-neighbour route.
+     */
+    @Setup
+    public void setUp() {
+        BenchmarkInstance instance = InstanceFamilies.generate(Family.UNIFORM, 1, stops);
+        calculation = instance.calculation();
+        if (additive) {
+            calculation.declareEdgeAdditive();
+        }
+        route = instance.plan("route", nearestNeighbourOrder(instance));
     }
 
     /**

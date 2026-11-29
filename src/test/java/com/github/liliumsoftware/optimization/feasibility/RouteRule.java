@@ -105,7 +105,7 @@ final class RouteRule implements FeasibilityChecker<TestPlan> {
         for (String[] pair : precedence) {
             int first = codes.indexOf(pair[0]);
             int second = codes.indexOf(pair[1]);
-            if (first >= 0 && second >= 0 && first > second) {
+            if (second >= 0 && first > second) {
                 return true;
             }
         }

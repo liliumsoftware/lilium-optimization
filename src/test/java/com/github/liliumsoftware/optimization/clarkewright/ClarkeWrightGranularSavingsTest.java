@@ -79,6 +79,50 @@ class ClarkeWrightGranularSavingsTest {
         return savings.stream().map(s -> s.origin().getCode() + ">" + s.destination().getCode()).toList();
     }
 
+    /**
+     * Costs from the coordinates (Manhattan, so with many ties), or random asymmetric ones.
+     */
+    private static long[][] costs(Random random, List<TestNode> nodes, boolean asymmetric) {
+        long[][] costs = new long[nodes.size()][nodes.size()];
+        for (int i = 0; i < nodes.size(); i++) {
+            for (int j = 0; j < nodes.size(); j++) {
+                costs[i][j] = i == j ? 0 : asymmetric ? random.nextInt(6) : nodes.get(i).manhattanTo(nodes.get(j));
+            }
+        }
+        return costs;
+    }
+
+    /**
+     * The oracle: for each customer its {@code k} nearest other customers of its pool, by cost from it and then by
+     * matrix position; a pair qualifies when either end is among the other's nearest.
+     */
+    private static Set<String> expectedPairs(List<TestNode> customers, List<TestNode> matrixNodes, long[][] costs,
+            boolean zoned, int k) {
+        Map<String, Integer> row = new HashMap<>();
+        for (int i = 0; i < matrixNodes.size(); i++) {
+            row.put(matrixNodes.get(i).getCode(), i);
+        }
+        Set<String> pairs = new HashSet<>();
+        for (TestNode from : customers) {
+            int r = row.get(from.getCode());
+            List<TestNode> nearest = customers.stream()
+                    .filter(c -> c != from && (!zoned || Objects.equals(c.getZone(), from.getZone())))
+                    .sorted(Comparator.<TestNode>comparingLong(c -> costs[r][row.get(c.getCode())])
+                            .thenComparingInt(c -> row.get(c.getCode())))
+                    .limit(k).toList();
+            for (TestNode to : nearest) {
+                pairs.add(from.getCode() + ">" + to.getCode());
+                pairs.add(to.getCode() + ">" + from.getCode());
+            }
+        }
+        return pairs;
+    }
+
+    private static TestGranularClarkeWright probe(ArrayMatrix calculation, OptimizationType type, int k) {
+        return new TestGranularClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("T", 10))),
+                new NoOpLocalSearch(), null, type, List.of(1.0), List.of(), k);
+    }
+
     @Test
     void neighboursCoveringThePoolGiveExactlyTheFullSavingsAndPlans() {
         for (int seed = 1; seed <= 8; seed++) {
@@ -184,50 +228,6 @@ class ClarkeWrightGranularSavingsTest {
                 }
             }
         }
-    }
-
-    /**
-     * Costs from the coordinates (Manhattan, so with many ties), or random asymmetric ones.
-     */
-    private static long[][] costs(Random random, List<TestNode> nodes, boolean asymmetric) {
-        long[][] costs = new long[nodes.size()][nodes.size()];
-        for (int i = 0; i < nodes.size(); i++) {
-            for (int j = 0; j < nodes.size(); j++) {
-                costs[i][j] = i == j ? 0 : asymmetric ? random.nextInt(6) : nodes.get(i).manhattanTo(nodes.get(j));
-            }
-        }
-        return costs;
-    }
-
-    /**
-     * The oracle: for each customer its {@code k} nearest other customers of its pool, by cost from it and then by
-     * matrix position; a pair qualifies when either end is among the other's nearest.
-     */
-    private static Set<String> expectedPairs(List<TestNode> customers, List<TestNode> matrixNodes, long[][] costs,
-            boolean zoned, int k) {
-        Map<String, Integer> row = new HashMap<>();
-        for (int i = 0; i < matrixNodes.size(); i++) {
-            row.put(matrixNodes.get(i).getCode(), i);
-        }
-        Set<String> pairs = new HashSet<>();
-        for (TestNode from : customers) {
-            int r = row.get(from.getCode());
-            List<TestNode> nearest = customers.stream()
-                    .filter(c -> c != from && (!zoned || Objects.equals(c.getZone(), from.getZone())))
-                    .sorted(Comparator.<TestNode>comparingLong(c -> costs[r][row.get(c.getCode())])
-                            .thenComparingInt(c -> row.get(c.getCode())))
-                    .limit(k).toList();
-            for (TestNode to : nearest) {
-                pairs.add(from.getCode() + ">" + to.getCode());
-                pairs.add(to.getCode() + ">" + from.getCode());
-            }
-        }
-        return pairs;
-    }
-
-    private static TestGranularClarkeWright probe(ArrayMatrix calculation, OptimizationType type, int k) {
-        return new TestGranularClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("T", 10))),
-                new NoOpLocalSearch(), null, type, List.of(1.0), List.of(), k);
     }
 
     /**

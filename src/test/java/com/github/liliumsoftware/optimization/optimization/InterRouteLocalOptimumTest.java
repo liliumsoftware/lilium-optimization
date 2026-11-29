@@ -61,6 +61,25 @@ class InterRouteLocalOptimumTest {
 
     // ---------------------------------------------------------------- relocate
 
+    /**
+     * Eight to eleven customers dealt out at random to plans of at most {@code seats} (four to six) customers, open
+     * for odd seeds and closed for even ones, with a fleet of as many {@code seats}-seat units as there are plans.
+     */
+    private static Instance instance(long seed) {
+        int customers = 8 + (int) (seed % 4);
+        int seats = 4 + (int) (seed % 3);
+        int planCount = (customers + seats - 1) / seats + 1;
+        Problems.Problem open = Problems.random(seed, customers, planCount, seats, 200);
+        Problems.Problem problem = seed % 2 == 0 ? InterRoutePlans.closed(open) : open;
+        TestAssignment assignment = problem.assignment();
+        MatrixCostCalculation calculation = problem.calculation();
+        return new Instance(problem, calculation, assignment,
+                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false),
+                InterRoutePlans.random(problem, seed, planCount, seats, assignment), seats, 1 + (int) (seed % 3));
+    }
+
+    // ---------------------------------------------------------------- exchange
+
     @ParameterizedTest
     @EnumSource(value = ExchangeRelocateType.class, names = {"SIMPLE", "TWO_OPT"})
     void relocateStopsWhereNoRelocationImproves(ExchangeRelocateType type) {
@@ -81,7 +100,7 @@ class InterRouteLocalOptimumTest {
         assertThat(notOptimalAtTheStart).as("starts the search had to improve").isGreaterThan(SEEDS * 3 / 4);
     }
 
-    // ---------------------------------------------------------------- exchange
+    // ---------------------------------------------------------------- with a real 2-opt
 
     @ParameterizedTest
     @CsvSource({"SIMPLE, false", "SIMPLE, true", "TWO_OPT, false", "TWO_OPT, true"})
@@ -104,7 +123,7 @@ class InterRouteLocalOptimumTest {
         assertThat(notOptimalAtTheStart).as("starts the search had to improve").isGreaterThan(SEEDS * 3 / 4);
     }
 
-    // ---------------------------------------------------------------- with a real 2-opt
+    // ---------------------------------------------------------------- destroy-repair
 
     @Test
     void withARealTwoOptTheSearchesStopInALocalOptimumOfTheMoveAndOfTheTwoOpt() {
@@ -141,7 +160,7 @@ class InterRouteLocalOptimumTest {
         }
     }
 
-    // ---------------------------------------------------------------- destroy-repair
+    // ---------------------------------------------------------------- instances
 
     @Test
     void destroyRepairStopsWhereNoChainOfAnyPlanCanBeRepairedCheaper() {
@@ -160,25 +179,6 @@ class InterRouteLocalOptimumTest {
             instance.assertSound(result);
         }
         assertThat(notOptimalAtTheStart).as("starts the search had to improve").isGreaterThan(SEEDS * 3 / 4);
-    }
-
-    // ---------------------------------------------------------------- instances
-
-    /**
-     * Eight to eleven customers dealt out at random to plans of at most {@code seats} (four to six) customers, open
-     * for odd seeds and closed for even ones, with a fleet of as many {@code seats}-seat units as there are plans.
-     */
-    private static Instance instance(long seed) {
-        int customers = 8 + (int) (seed % 4);
-        int seats = 4 + (int) (seed % 3);
-        int planCount = (customers + seats - 1) / seats + 1;
-        Problems.Problem open = Problems.random(seed, customers, planCount, seats, 200);
-        Problems.Problem problem = seed % 2 == 0 ? InterRoutePlans.closed(open) : open;
-        TestAssignment assignment = problem.assignment();
-        MatrixCostCalculation calculation = problem.calculation();
-        return new Instance(problem, calculation, assignment,
-                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false),
-                InterRoutePlans.random(problem, seed, planCount, seats, assignment), seats, 1 + (int) (seed % 3));
     }
 
     /**

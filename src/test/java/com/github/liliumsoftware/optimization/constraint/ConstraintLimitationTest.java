@@ -50,31 +50,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Timeout(30)
 class ConstraintLimitationTest {
 
-    /**
-     * The nested local search is its own gate: these algorithms run it on routes they have already accepted (merged,
-     * spliced, repaired or exchanged), so a local search that is not given the same checker reorders them into
-     * violations the route gate never sees. The time windows make every reordering matter. Wire the same checker into
-     * the local search (the sweeps do) and none of this happens.
-     */
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(value = Algorithm.class, names = {"CLARKE_WRIGHT", "PARTIAL_CLARKE_WRIGHT", "EXCHANGE_SIMPLE",
-        "EXCHANGE_TWO_OPT", "EXCHANGE_INSERTION", "RELOCATE_SIMPLE", "RELOCATE_TWO_OPT", "RELOCATE_INSERTION",
-        "TWO_OPT_STAR", "DESTROY_REPAIR"})
-    void documentedLimitationANestedLocalSearchWithoutTheCheckerReordersAcceptedRoutesIntoViolations(
-            Algorithm algorithm) {
-        assertThat(uncheckedLocalSearch(algorithm).violations()).isPositive();
-    }
-
-    /**
-     * The counterpart: merge and ALNS put a route to the gate after their local search has reordered it, so even an
-     * unchecked local search cannot slip a violation past them; balance and k-medoids run no local search.
-     */
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(value = Algorithm.class, names = {"MERGE", "ALNS", "NODE_BALANCE", "CAPACITY_BALANCE", "K_MEDOIDS"})
-    void theseAlgorithmsGateTheRouteTheLocalSearchReturnedOrRunNone(Algorithm algorithm) {
-        assertThat(uncheckedLocalSearch(algorithm).violations()).isZero();
-    }
-
     private static Stats uncheckedLocalSearch(Algorithm algorithm) {
         Stats total = new Stats(0, 0, 0, 0);
         for (boolean closed : new boolean[] {false, true}) {
@@ -90,6 +65,31 @@ class ConstraintLimitationTest {
         }
         assertThat(total.runs()).isPositive();
         return total;
+    }
+
+    /**
+     * The nested local search is its own gate: these algorithms run it on routes they have already accepted (merged,
+     * spliced, repaired or exchanged), so a local search that is not given the same checker reorders them into
+     * violations the route gate never sees. The time windows make every reordering matter. Wire the same checker into
+     * the local search (the sweeps do) and none of this happens.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Algorithm.class, names = {"CLARKE_WRIGHT", "PARTIAL_CLARKE_WRIGHT", "EXCHANGE_SIMPLE",
+            "EXCHANGE_TWO_OPT", "EXCHANGE_INSERTION", "RELOCATE_SIMPLE", "RELOCATE_TWO_OPT", "RELOCATE_INSERTION",
+            "TWO_OPT_STAR", "DESTROY_REPAIR"})
+    void documentedLimitationANestedLocalSearchWithoutTheCheckerReordersAcceptedRoutesIntoViolations(
+            Algorithm algorithm) {
+        assertThat(uncheckedLocalSearch(algorithm).violations()).isPositive();
+    }
+
+    /**
+     * The counterpart: merge and ALNS put a route to the gate after their local search has reordered it, so even an
+     * unchecked local search cannot slip a violation past them; balance and k-medoids run no local search.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Algorithm.class, names = {"MERGE", "ALNS", "NODE_BALANCE", "CAPACITY_BALANCE", "K_MEDOIDS"})
+    void theseAlgorithmsGateTheRouteTheLocalSearchReturnedOrRunNone(Algorithm algorithm) {
+        assertThat(uncheckedLocalSearch(algorithm).violations()).isZero();
     }
 
     /**

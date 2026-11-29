@@ -90,8 +90,8 @@ class OrOptNeighbourhoodOracleTest {
 
     @ParameterizedTest
     @CsvSource({"11, true, 1, false, false", "12, false, 2, false, false", "13, false, 3, false, false",
-                "14, false, 3, true, false", "15, true, 2, true, false", "16, false, 3, true, true",
-                "17, true, 3, false, true"})
+            "14, false, 3, true, false", "15, true, 2, true, false", "16, false, 3, true, true",
+            "17, true, 3, false, true"})
     void theResultIsALocalOptimumOfTheOrOptNeighbourhood(long seed, boolean symmetric, int limit, boolean reverse,
             boolean rule) {
         Random random = new Random(seed);

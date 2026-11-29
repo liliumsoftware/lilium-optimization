@@ -41,7 +41,8 @@ import java.util.List;
  *                       when they count customers ({@link TestAssignment})
  */
 public record BenchmarkInstance(String family, long seed, TestNode origin, TestNode destination,
-        List<TestNode> customers, List<TestTrackable> fleet, EdgeCostModel edgeCosts, boolean demandCapacity) {
+                                List<TestNode> customers, List<TestTrackable> fleet, EdgeCostModel edgeCosts,
+                                boolean demandCapacity) {
 
     /**
      * A readable identifier, e.g. {@code uniform(seed=1, n=100)}.

@@ -63,6 +63,24 @@ class KMedoidsBestRoundTest {
         };
     }
 
+    /**
+     * The three-round instance of the interrupt tests: C0 alone on the first plan, the other four on the second.
+     */
+    private static List<TestPlan> threeRoundPlans(TestNode origin, List<TestNode> customers) {
+        List<TestNode> second = new ArrayList<>(List.of(origin));
+        second.addAll(customers.subList(1, customers.size()));
+        return new ArrayList<>(List.of(new TestPlan("p0", List.of(origin, customers.getFirst())),
+                new TestPlan("p1", second)));
+    }
+
+    private static List<List<String>> routes(List<TestPlan> plans) {
+        return plans.stream().map(plan -> {
+            List<String> route = new ArrayList<>(List.of(plan.getCode()));
+            plan.getNodes().forEach(node -> route.add(node.getCode()));
+            return route;
+        }).toList();
+    }
+
     @Test
     void aCustomerARoundCouldNotPlaceIsOfferedAgainInLaterRounds() {
         // Customers on the x axis: Y(0), M(10), A(20), X1(100), X2(101); the depot is at (0,-50). The input plan's
@@ -121,16 +139,6 @@ class KMedoidsBestRoundTest {
         assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(151);
     }
 
-    /**
-     * The three-round instance of the interrupt tests: C0 alone on the first plan, the other four on the second.
-     */
-    private static List<TestPlan> threeRoundPlans(TestNode origin, List<TestNode> customers) {
-        List<TestNode> second = new ArrayList<>(List.of(origin));
-        second.addAll(customers.subList(1, customers.size()));
-        return new ArrayList<>(List.of(new TestPlan("p0", List.of(origin, customers.getFirst())),
-                new TestPlan("p1", second)));
-    }
-
     @Test
     void anInterruptReturnsTheBestRoundSoFarNotTheRoundInProgress() {
         // Two units, plans [C0] and [C1, C2, C3, C4]; Manhattan distances C0-C1 16, C0-C2 12, C0-C3 26, C0-C4 35,
@@ -182,14 +190,6 @@ class KMedoidsBestRoundTest {
         assertThat(routes(uninterrupted)).containsExactly(List.of("km-C0", "O", "C2", "C0", "C1"),
                 List.of("km-C3", "O", "C3", "C4"));
         assertThat(PlanInvariants.referenceTotalCost(uninterrupted)).isEqualTo(79);
-    }
-
-    private static List<List<String>> routes(List<TestPlan> plans) {
-        return plans.stream().map(plan -> {
-            List<String> route = new ArrayList<>(List.of(plan.getCode()));
-            plan.getNodes().forEach(node -> route.add(node.getCode()));
-            return route;
-        }).toList();
     }
 
 }

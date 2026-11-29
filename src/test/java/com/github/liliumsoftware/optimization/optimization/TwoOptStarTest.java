@@ -121,6 +121,16 @@ class TwoOptStarTest {
 
     // ---------------------------------------------------------------- closed routes, capacity via assignment
 
+    static LocalSearchAlgorithm<CachedCostPlan> recosting(PathCostCalculation<CachedCostPlan, TestNode, ?> calc) {
+        return new LocalSearchAlgorithm<>() {
+            @Override
+            public CachedCostPlan apply(CachedCostPlan plan) {
+                calc.calculateCost(plan);
+                return plan;
+            }
+        };
+    }
+
     /**
      * A = O L1 R2 D = 20 + 30 + 30 = 80 and B = O R1 L2 D = 20 + 30 + 30 = 80, total 160. The improving cuts are (0,2):
      * B' = O R1 L2 L1 R2 D = 20 + 30 + 10 + 30 + 30 = 120 (A emptied); (1,1): A' = O L1 L2 D = 20 + 10 + 30 = 60, B' =
@@ -142,6 +152,8 @@ class TwoOptStarTest {
         PlanInvariants.assertValidSolution(result, O, D, List.of(L1, L2, R1, R2));
     }
 
+    // ---------------------------------------------------------------- route shapes
+
     /**
      * The same crossing with ten seats: the three improving cuts at 120 tie, and ties are tried in index order, so
      * (0,2) comes first: A gives all its customers to the end of B and is dropped, B' = O R1 L2 L1 R2 D = 120.
@@ -158,8 +170,6 @@ class TwoOptStarTest {
         assertThat(result.getFirst().getTrackable()).as("the merged route holds a unit").isNotNull();
         PlanInvariants.assertValidSolution(result, O, D, List.of(L1, L2, R1, R2));
     }
-
-    // ---------------------------------------------------------------- route shapes
 
     /**
      * Open routes (no destination): A = O L1 R2 = 20 + 30 = 50, B = O R1 L2 = 50, total 100. Cut (1,1) gives
@@ -214,6 +224,8 @@ class TwoOptStarTest {
         assertThat(routes(result)).containsExactly("E[a1, a2]");
     }
 
+    // ---------------------------------------------------------------- depots belong to the vehicle
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void leavesEmptySingleAndUnimprovableListsAlone(boolean additive) {
@@ -233,8 +245,6 @@ class TwoOptStarTest {
         List<TestPlan> empty = new ArrayList<>(List.of(first, second));
         assertThat(twoOptStar(calculation, assignment).apply(empty)).containsExactly(first, second);
     }
-
-    // ---------------------------------------------------------------- depots belong to the vehicle
 
     /**
      * Two depots: O1 = D1 = (0,0) and O2 = D2 = (100,0); x1(10,0) x2(10,10) near the first, y1(90,10) y2(90,0) near the
@@ -282,13 +292,15 @@ class TwoOptStarTest {
         List<TestPlan> result = run(algorithm, assignment, plan("A", o1, y1, y2, d1), plan("E", o2, d2));
         // the cut creates no customer-to-customer edge, so the nearest-neighbour limit does not apply to it
         List<TestPlan> limited = run(new TestTwoOptStar(calculation(additive, o1, d1, o2, d2, y1, y2), assignment,
-                new NoOpLocalSearch(), new AlwaysFeasibleChecker(), 1), assignment, plan("A", o1, y1, y2, d1),
+                        new NoOpLocalSearch(), new AlwaysFeasibleChecker(), 1), assignment, plan("A", o1, y1, y2, d1),
                 plan("E", o2, d2));
 
         assertThat(routes(result)).containsExactly("E[O2, y1, y2, D2]");
         assertThat(routes(limited)).containsExactly("E[O2, y1, y2, D2]");
         assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(40);
     }
+
+    // ---------------------------------------------------------------- directed costs
 
     /**
      * The nearest-neighbour limit on the two-seat crossing, with two decoy nodes in the matrix that are on no route:
@@ -314,8 +326,6 @@ class TwoOptStarTest {
         assertThat(byLimit).containsExactly("A[O, L1, R2, D]", "B[O, R1, L2, D]", "A[O, L1, L2, D]",
                 "B[O, R1, R2, D]");
     }
-
-    // ---------------------------------------------------------------- directed costs
 
     /**
      * An explicit asymmetric matrix (every cell 100 unless listed): O→a1 = O→b1 = 1, a1→a2 = b1→b2 = 30, a2→D = b2→D =
@@ -359,16 +369,6 @@ class TwoOptStarTest {
         assertThat(routes(result)).containsExactly("A[O, a1, b2, D]", "B[O, b1, a2, D]");
         assertThat(oracle.totalCost(result)).isEqualTo(8);
         oracle.assertCachedCostsAreTruthful(result);
-    }
-
-    static LocalSearchAlgorithm<CachedCostPlan> recosting(PathCostCalculation<CachedCostPlan, TestNode, ?> calc) {
-        return new LocalSearchAlgorithm<>() {
-            @Override
-            public CachedCostPlan apply(CachedCostPlan plan) {
-                calc.calculateCost(plan);
-                return plan;
-            }
-        };
     }
 
     // ---------------------------------------------------------------- the gates

@@ -67,7 +67,7 @@ class ZoneGroupsLateInterruptTest {
                 ZoneGroups.apply(calculation, assignment, 2, plans, (others, group) -> {
                     if (Thread.currentThread() == callerRef.get()) {
                         try {
-                            poolGroupRunning.await(10, TimeUnit.SECONDS);
+                            assertThat(poolGroupRunning.await(10, TimeUnit.SECONDS)).isTrue();
                         } catch (InterruptedException e) {
                             throw new AssertionError(e);
                         }

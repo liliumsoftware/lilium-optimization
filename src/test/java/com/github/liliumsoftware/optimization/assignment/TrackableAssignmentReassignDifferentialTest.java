@@ -57,6 +57,37 @@ class TrackableAssignmentReassignDifferentialTest {
     }
 
     /**
+     * The probes one scan over {@code plans} makes when it accepts nothing: every assigned plan against every unit of
+     * {@code pool} that no plan holds and that is of another category than the plan's own unit.
+     */
+    private static int probesOfOneScan(CountingAssignment assignment, List<TestPlan> plans, List<TestTrackable> pool) {
+        List<TestTrackable> idle = pool.stream()
+                .filter(unit -> plans.stream().noneMatch(p -> unit.equals(p.getTrackable()))).toList();
+        int probes = 0;
+        for (TestPlan plan : plans) {
+            if (plan.getTrackable() == null) {
+                continue;
+            }
+            TrackableCategory own = assignment.getCategory(plan.getTrackable());
+            probes += (int) idle.stream().filter(unit -> !own.equals(assignment.getCategory(unit))).count();
+        }
+        return probes;
+    }
+
+    /**
+     * Three to six resources of one or two units each, with capacities 1 to 6: the capacity is both the category and
+     * the slowness of a unit.
+     */
+    private static CountingAssignment fleet(Random random) {
+        List<TestTrackable> fleet = new ArrayList<>();
+        int resources = 3 + random.nextInt(4);
+        for (int t = 0; t < resources; t++) {
+            fleet.add(new TestTrackable("T" + t, 1 + random.nextInt(6), 1 + random.nextInt(2), false));
+        }
+        return new CountingAssignment(fleet);
+    }
+
+    /**
      * A plan with {@code customers} stops on a line, the last one {@code length} away from the depot.
      */
     private TestPlan plan(String code, int customers, int length) {
@@ -90,37 +121,6 @@ class TrackableAssignmentReassignDifferentialTest {
             plans.add(plan);
         }
         return plans;
-    }
-
-    /**
-     * The probes one scan over {@code plans} makes when it accepts nothing: every assigned plan against every unit of
-     * {@code pool} that no plan holds and that is of another category than the plan's own unit.
-     */
-    private static int probesOfOneScan(CountingAssignment assignment, List<TestPlan> plans, List<TestTrackable> pool) {
-        List<TestTrackable> idle = pool.stream()
-                .filter(unit -> plans.stream().noneMatch(p -> unit.equals(p.getTrackable()))).toList();
-        int probes = 0;
-        for (TestPlan plan : plans) {
-            if (plan.getTrackable() == null) {
-                continue;
-            }
-            TrackableCategory own = assignment.getCategory(plan.getTrackable());
-            probes += (int) idle.stream().filter(unit -> !own.equals(assignment.getCategory(unit))).count();
-        }
-        return probes;
-    }
-
-    /**
-     * Three to six resources of one or two units each, with capacities 1 to 6: the capacity is both the category and
-     * the slowness of a unit.
-     */
-    private static CountingAssignment fleet(Random random) {
-        List<TestTrackable> fleet = new ArrayList<>();
-        int resources = 3 + random.nextInt(4);
-        for (int t = 0; t < resources; t++) {
-            fleet.add(new TestTrackable("T" + t, 1 + random.nextInt(6), 1 + random.nextInt(2), false));
-        }
-        return new CountingAssignment(fleet);
     }
 
     @Test

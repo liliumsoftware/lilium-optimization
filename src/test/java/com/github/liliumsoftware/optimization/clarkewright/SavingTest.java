@@ -43,17 +43,6 @@ class SavingTest {
     private final TestNode i = TestNode.customer("I", 0, 10, 1);
     private final TestNode j = TestNode.customer("J", 0, 30, 1);
 
-    private TestClarkeWright clarkeWright() {
-        return clarkeWright(List.of(origin, i, j));
-    }
-
-    private TestClarkeWright clarkeWright(List<TestNode> nodes) {
-        MatrixCostCalculation calculation = new MatrixCostCalculation();
-        calculation.initializeCostMatrix(nodes);
-        return new TestClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("t", 100))),
-                new NoOpLocalSearch(), null, OptimizationType.NO_RESTRICTION);
-    }
-
     private static String describe(Saving saving) {
         return saving.origin().getCode() + saving.destination().getCode() + "=" + saving.value();
     }
@@ -79,6 +68,17 @@ class SavingTest {
         };
         calculation.initializeCostMatrix(List.of(nodes));
         return new TestClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("T", 9))),
+                new NoOpLocalSearch(), null, OptimizationType.NO_RESTRICTION);
+    }
+
+    private TestClarkeWright clarkeWright() {
+        return clarkeWright(List.of(origin, i, j));
+    }
+
+    private TestClarkeWright clarkeWright(List<TestNode> nodes) {
+        MatrixCostCalculation calculation = new MatrixCostCalculation();
+        calculation.initializeCostMatrix(nodes);
+        return new TestClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("t", 100))),
                 new NoOpLocalSearch(), null, OptimizationType.NO_RESTRICTION);
     }
 

@@ -31,7 +31,6 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * The contract of a consumer-defined constraint, checked for every route-changing algorithm on seeded instances of one
@@ -139,14 +138,11 @@ abstract class ConstraintSweepTest {
 
     /**
      * The rules in the checkers and the gates only, none in the assignment, which hands out any unit: the gate's own
-     * guarantee. Not run for 2-opt* on instances with a resource-dependent rule: it fails there, see
-     * {@link ConstraintDefectTest}.
+     * guarantee (for 2-opt* since the fix pinned by {@link ConstraintDefectTest}).
      */
     @ParameterizedTest(name = "{0}")
     @MethodSource("algorithms")
     void wiredThroughTheGateAloneEveryRouteObeysTheRule(Algorithm algorithm) {
-        assumeFalse(algorithm == Algorithm.TWO_OPT_STAR && kind().hasResourceRules(),
-                "defect: 2-opt* does not gate the routes its re-assignment moves (ConstraintDefectTest)");
         Stats stats = sweep(algorithm, Wiring.GATE_ONLY, false, 1);
         assertThat(stats.violations()).isZero();
     }

@@ -25,6 +25,7 @@ import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 /**
  * Clarke-Wright over {@link TestPlan}s costed by an {@link EdgeCostModel}: the same hooks as {@link TestClarkeWright}
@@ -40,6 +41,9 @@ public final class ModelClarkeWright extends AbstractClarkeWrightAlgorithm<TestP
 
     private final TestNode destination;
     private final EdgeCostModel edgeCosts;
+    private ToIntFunction<TestNode> vetoLoad;
+    private long vetoCapacity;
+    private int savingsNeighbors;
 
     /**
      * A construction with the classic saving ({@code λ = 1}).
@@ -57,6 +61,46 @@ public final class ModelClarkeWright extends AbstractClarkeWrightAlgorithm<TestP
         super(costCalculation, trackableAssignment, localSearchAlgorithm, optimizationType);
         this.destination = destination;
         this.edgeCosts = edgeCosts;
+    }
+
+    /**
+     * Vetoes every merge whose combined load (in the instance's unit: customers or demand) exceeds {@code capacity},
+     * the largest vehicle of the fleet: the capacity rule of the assignment would refuse such a merge anyway, so the
+     * result is the same and the refused attempts skip the plan-list copy and the assignment run.
+     */
+    public ModelClarkeWright withLoadVeto(ToIntFunction<TestNode> load, long capacity) {
+        this.vetoLoad = load;
+        this.vetoCapacity = capacity;
+        return this;
+    }
+
+    /**
+     * Restricts the savings to pairs of near neighbours (granular savings, {@code savingsNeighbors()}); changes
+     * results.
+     */
+    public ModelClarkeWright withSavingsNeighbors(int neighbors) {
+        this.savingsNeighbors = neighbors;
+        return this;
+    }
+
+    @Override
+    protected int savingsNeighbors() {
+        return savingsNeighbors;
+    }
+
+    @Override
+    protected boolean isMergeable(TestPlan firstPlan, TestPlan secondPlan) {
+        if (vetoLoad == null) {
+            return true;
+        }
+        long load = 0;
+        for (TestNode customer : firstPlan.getCustomers()) {
+            load += vetoLoad.applyAsInt(customer);
+        }
+        for (TestNode customer : secondPlan.getCustomers()) {
+            load += vetoLoad.applyAsInt(customer);
+        }
+        return load <= vetoCapacity;
     }
 
     @Override

@@ -84,7 +84,8 @@ public final class SolutionReport {
                         int served = PlanInvariants.customersOf(plans).size();
                         long cost = PlanInvariants.referenceTotalCost(plans);
                         System.out.printf(Locale.ROOT, "RUN %-14s n=%-4d seed=%-3d %-18s served=%-4d routes=%-3d"
-                                + " cost=%-9d %s%n", kind, n, seed, algorithm.getKey(), served, plans.size(), cost,
+                                        + " cost=%-9d %s%n", kind, n, seed, algorithm.getKey(), served, plans.size(),
+                                cost,
                                 digest(plans));
                         double[] total = totals.computeIfAbsent(kind + " n=" + n + " " + algorithm.getKey(),
                                 key -> new double[5]);

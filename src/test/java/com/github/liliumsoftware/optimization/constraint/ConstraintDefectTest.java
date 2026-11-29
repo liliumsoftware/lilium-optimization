@@ -30,7 +30,6 @@ import com.github.liliumsoftware.optimization.support.TestNode;
 import com.github.liliumsoftware.optimization.support.TestPlan;
 import com.github.liliumsoftware.optimization.support.TestTrackable;
 import com.github.liliumsoftware.optimization.support.TestTwoOptStar;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -41,22 +40,28 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Defects found by the constraint tests, each as the test that fails today, disabled until the library is fixed.
+ * Regression tests for defects the constraint tests found; each failed before the fix named here.
  *
- * <p><strong>2-opt* gates only its two new routes.</strong> {@code AbstractTwoOptStarAlgorithm.Search#commit}
- * re-assigns the resources of the whole candidate ({@code trackableAssignment.assign(otherPlans, candidate)}) and then
- * asks {@code isRouteFeasible} only for the (at most two) routes whose stops changed. A third route that the
- * re-assignment moved to another unit is never put to the gate, although the shared contract (see {@code
- * FeasibilityChecker}: "it is asked for every route a move creates or changes (new stops, or a different resource
- * ...)", and "every route an algorithm returns either was accepted by the gate ... or is a route of the algorithm's
- * input unchanged (same stops in the same order, same resource)") requires it, and every other route-changing template
- * does it through {@code BaseAlgorithm#areChangedRoutesFeasible}. A rule that depends on the resource and is not also
- * enforced by the {@code assign} hooks (a vehicle-specific capacity, a depot or driver binding, a shift length per
- * vehicle) is then broken by an accepted move. Suggested fix: replace the two-route check with {@code
- * areChangedRoutesFeasible(plans, candidate, removedIndex, this::isRouteFeasible)}, where {@code removedIndex} is the
- * position of the route the move emptied ({@code a} or {@code b}) or {@code -1}.
+ * <p><strong>2-opt* gated only its two new routes (fixed in 3.2.0).</strong> {@code
+ * AbstractTwoOptStarAlgorithm.Search#commit} re-assigns the resources of the whole candidate ({@code
+ * trackableAssignment.assign(otherPlans, candidate)}) and then asks {@code isRouteFeasible} only for the (at most two)
+ * routes whose stops changed. A third route that the re-assignment moved to another unit is never put to the gate,
+ * although the shared contract (see {@code FeasibilityChecker}: "it is asked for every route a move creates or changes
+ * (new stops, or a different resource ...)", and "every route an algorithm returns either was accepted by the gate ...
+ * or is a route of the algorithm's input unchanged (same stops in the same order, same resource)") requires it, and
+ * every other route-changing template does it through {@code BaseAlgorithm#areChangedRoutesFeasible}. A rule that
+ * depends on the resource and is not also enforced by the {@code assign} hooks (a vehicle-specific capacity, a depot or
+ * driver binding, a shift length per vehicle) was then broken by an accepted move. Fixed by replacing the two-route
+ * check with {@code areChangedRoutesFeasible(plans, candidate, removedIndex, this::isRouteFeasible)}, where {@code
+ * removedIndex} is the position of the route the move emptied ({@code a} or {@code b}) or {@code -1}.
  */
 class ConstraintDefectTest {
+
+    private static TestPlan plan(String code, TestTrackable unit, TestNode... nodes) {
+        TestPlan plan = new TestPlan(code, List.of(nodes));
+        plan.setTrackable(unit);
+        return plan;
+    }
 
     /**
      * Minimal reproduction. Open routes from O(0,0); R3 = [O, H(-50,-100)] carries 20 on the large unit L1 (25);
@@ -67,8 +72,6 @@ class ConstraintDefectTest {
      * 20 &gt; 10.
      */
     @Test
-    @Disabled("defect: 2-opt* puts only its two new routes to isRouteFeasible; a route the re-assignment moved to "
-            + "another unit is returned unchecked (see the class description)")
     void twoOptStarNeverReturnsARouteTheReassignmentMovedOntoAUnitTheGateRefuses() {
         TestNode origin = TestNode.origin("O", 0, 0);
         TestNode h = TestNode.customer("H", -50, -100, 20);
@@ -96,21 +99,14 @@ class ConstraintDefectTest {
 
     /**
      * The same defect on the seeded capacity and multi-depot instances: with the resource-dependent rules in the
-     * checker and the gate only, 2-opt* returns routes that break them; every other algorithm keeps them (see
+     * checker and the gate only, 2-opt* returned routes that broke them; every other algorithm keeps them (see
      * {@link ConstraintSweepTest#wiredThroughTheGateAloneEveryRouteObeysTheRule}).
      */
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = ConstraintInstances.Kind.class, names = {"CAPACITY", "MULTI_DEPOT"})
-    @Disabled("defect: 2-opt* puts only its two new routes to isRouteFeasible (see the class description)")
     void twoOptStarWithResourceRulesInTheGateAloneKeepsEveryRouteFeasible(ConstraintInstances.Kind kind) {
         Stats stats = ConstraintAlgorithms.sweep(Algorithm.TWO_OPT_STAR, kind, true, 2, 12, Wiring.GATE_ONLY, false);
         assertThat(stats.violations()).isZero();
-    }
-
-    private static TestPlan plan(String code, TestTrackable unit, TestNode... nodes) {
-        TestPlan plan = new TestPlan(code, List.of(nodes));
-        plan.setTrackable(unit);
-        return plan;
     }
 
 }

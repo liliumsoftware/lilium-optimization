@@ -65,7 +65,8 @@ public final class TestGranularClarkeWright extends AbstractClarkeWrightAlgorith
     }
 
     /**
-     * The savings with every route starting and ending at {@code origin}, as {@link TestClarkeWright#savings}.
+     * The savings with every route starting and ending at {@code origin}, as in
+     * {@link TestClarkeWright#savings(TestNode, List, double, double)}.
      */
     public List<Saving> savings(TestNode origin, List<TestNode> customers, double lambda, double beta) {
         return getSavings(origin, customers, node -> origin, node -> origin, lambda, beta);

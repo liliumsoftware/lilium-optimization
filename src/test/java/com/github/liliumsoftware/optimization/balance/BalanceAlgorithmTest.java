@@ -51,6 +51,17 @@ class BalanceAlgorithmTest {
 
     private final TestNode origin = TestNode.origin("O", 0, 0);
 
+    /**
+     * Every plan as its code followed by the codes of its stops, so a result is pinned as exact routes.
+     */
+    private static List<List<String>> routes(List<TestPlan> plans) {
+        return plans.stream().map(plan -> {
+            List<String> route = new ArrayList<>(List.of(plan.getCode()));
+            plan.getNodes().forEach(node -> route.add(node.getCode()));
+            return route;
+        }).toList();
+    }
+
     private List<TestNode> customers(int count) {
         List<TestNode> customers = new ArrayList<>();
         for (int i = 0; i < count; i++) {
@@ -75,17 +86,6 @@ class BalanceAlgorithmTest {
         TestPlan plan = new TestPlan(code, nodes);
         plan.setTrackable(new TestTrackable(code + "-t", capacity));
         return plan;
-    }
-
-    /**
-     * Every plan as its code followed by the codes of its stops, so a result is pinned as exact routes.
-     */
-    private static List<List<String>> routes(List<TestPlan> plans) {
-        return plans.stream().map(plan -> {
-            List<String> route = new ArrayList<>(List.of(plan.getCode()));
-            plan.getNodes().forEach(node -> route.add(node.getCode()));
-            return route;
-        }).toList();
     }
 
     private int spread(List<TestPlan> plans) {

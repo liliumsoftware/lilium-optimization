@@ -46,13 +46,18 @@ class AugmentingPathIntegrationTest {
 
     private static final TestNode ORIGIN = TestNode.origin("O", 0, 0);
     private static final TestNode DESTINATION = TestNode.destination("D", 0, 0);
+    private static final List<TestNode> CUSTOMERS = List.of(TestNode.customer("C0", 70, 100, 1),
+            TestNode.customer("C1", -90, -40, 1), TestNode.customer("C2", 10, 50, 1),
+            TestNode.customer("C3", -30, -50, 1), TestNode.customer("C4", 100, 30, 1),
+            TestNode.customer("C5", -90, 20, 1), TestNode.customer("C6", 30, 90, 1),
+            TestNode.customer("C7", 30, -80, 1), TestNode.customer("C8", 80, 90, 1));
+
+    // ---------------------------------------------------------------- Clarke-Wright
 
     private static List<String> routes(List<TestPlan> plans) {
         return plans.stream().map(p -> p.getTrackable() + p.getCustomers().stream().map(TestNode::getCode).toList()
                 .toString()).toList();
     }
-
-    // ---------------------------------------------------------------- Clarke-Wright
 
     /**
      * Zone Z1 holds a and b, zone Z2 holds c, d and e, and the zones never merge. The fleet is Big (3) and Mid (2),
@@ -75,30 +80,7 @@ class AugmentingPathIntegrationTest {
                 DESTINATION, OptimizationType.LOCATION_ZONE).plan(ORIGIN, customers));
     }
 
-    @Test
-    void clarkeWrightServesTheCustomerTheGreedyReassignmentLeavesOut() {
-        List<TestNode> customers = List.of(TestNode.customer("a", "Z1", 0, 300, 1),
-                TestNode.customer("b", "Z1", 10, 300, 1), TestNode.customer("c", "Z2", 200, 0, 1),
-                TestNode.customer("d", "Z2", 200, 10, 1), TestNode.customer("e", "Z2", 200, 20, 1));
-
-        List<TestPlan> byDefault = zonedClarkeWright(false, customers);
-        List<TestPlan> matched = zonedClarkeWright(true, customers);
-
-        assertThat(routes(byDefault)).containsExactly("Big#0[a, b]", "Mid#0[d, e]");
-        assertThat(routes(matched)).containsExactly("Mid#0[a, b]", "Big#0[c, d, e]");
-        PlanInvariants.assertValidSolution(byDefault, ORIGIN, DESTINATION, customers.stream()
-                .filter(c -> !c.getCode().equals("c")).toList());
-        PlanInvariants.assertValidSolution(matched, ORIGIN, DESTINATION, customers);
-        PlanInvariants.assertEveryPlanHasTrackable(matched);
-    }
-
     // ---------------------------------------------------------------- exchange
-
-    private static final List<TestNode> CUSTOMERS = List.of(TestNode.customer("C0", 70, 100, 1),
-            TestNode.customer("C1", -90, -40, 1), TestNode.customer("C2", 10, 50, 1),
-            TestNode.customer("C3", -30, -50, 1), TestNode.customer("C4", 100, 30, 1),
-            TestNode.customer("C5", -90, 20, 1), TestNode.customer("C6", 30, 90, 1),
-            TestNode.customer("C7", 30, -80, 1), TestNode.customer("C8", 80, 90, 1));
 
     private static TestNode customer(String code) {
         return CUSTOMERS.stream().filter(c -> c.getCode().equals(code)).findFirst().orElseThrow();
@@ -127,6 +109,23 @@ class AugmentingPathIntegrationTest {
                 route("r3", "C2", "C4"), route("r4", "C7")));
         assertThat(assignment.assign(plans)).isTrue();
         return plans;
+    }
+
+    @Test
+    void clarkeWrightServesTheCustomerTheGreedyReassignmentLeavesOut() {
+        List<TestNode> customers = List.of(TestNode.customer("a", "Z1", 0, 300, 1),
+                TestNode.customer("b", "Z1", 10, 300, 1), TestNode.customer("c", "Z2", 200, 0, 1),
+                TestNode.customer("d", "Z2", 200, 10, 1), TestNode.customer("e", "Z2", 200, 20, 1));
+
+        List<TestPlan> byDefault = zonedClarkeWright(false, customers);
+        List<TestPlan> matched = zonedClarkeWright(true, customers);
+
+        assertThat(routes(byDefault)).containsExactly("Big#0[a, b]", "Mid#0[d, e]");
+        assertThat(routes(matched)).containsExactly("Mid#0[a, b]", "Big#0[c, d, e]");
+        PlanInvariants.assertValidSolution(byDefault, ORIGIN, DESTINATION, customers.stream()
+                .filter(c -> !c.getCode().equals("c")).toList());
+        PlanInvariants.assertValidSolution(matched, ORIGIN, DESTINATION, customers);
+        PlanInvariants.assertEveryPlanHasTrackable(matched);
     }
 
     @Test

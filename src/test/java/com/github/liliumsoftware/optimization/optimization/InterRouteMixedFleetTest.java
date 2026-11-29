@@ -59,6 +59,23 @@ class InterRouteMixedFleetTest {
     private static final int SEEDS = 3;
     private static final int[] SEATS = {3, 5, 8};
 
+    /**
+     * The customers in a seeded random order, cut into plans of one to three, so that every unit of the fleet can
+     * carry every plan.
+     */
+    private static List<TestPlan> smallPlans(Problems.Problem problem, long seed) {
+        List<TestNode> shuffled = new ArrayList<>(problem.customers());
+        Collections.shuffle(shuffled, new Random(seed));
+        Random random = new Random(seed * 31);
+        List<TestPlan> plans = new ArrayList<>();
+        for (int at = 0; at < shuffled.size(); ) {
+            int size = Math.min(shuffled.size() - at, 1 + random.nextInt(3));
+            plans.add(problem.plan("P" + plans.size(), shuffled.subList(at, at + size)));
+            at += size;
+        }
+        return plans;
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void everySearchKeepsTheSolutionValidAndNeverMoreExpensive(boolean costDependsOnTheUnit) {
@@ -116,23 +133,6 @@ class InterRouteMixedFleetTest {
         }
         // Random small plans leave a lot to gain; a sweep in which hardly anything moved would prove nothing.
         assertThat(improved).as("runs that lowered the cost, of %d", runs).isGreaterThan(runs * 3 / 4);
-    }
-
-    /**
-     * The customers in a seeded random order, cut into plans of one to three, so that every unit of the fleet can
-     * carry every plan.
-     */
-    private static List<TestPlan> smallPlans(Problems.Problem problem, long seed) {
-        List<TestNode> shuffled = new ArrayList<>(problem.customers());
-        Collections.shuffle(shuffled, new Random(seed));
-        Random random = new Random(seed * 31);
-        List<TestPlan> plans = new ArrayList<>();
-        for (int at = 0; at < shuffled.size(); ) {
-            int size = Math.min(shuffled.size() - at, 1 + random.nextInt(3));
-            plans.add(problem.plan("P" + plans.size(), shuffled.subList(at, at + size)));
-            at += size;
-        }
-        return plans;
     }
 
 }

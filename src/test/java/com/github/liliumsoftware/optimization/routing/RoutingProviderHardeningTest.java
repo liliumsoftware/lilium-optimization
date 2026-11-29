@@ -56,6 +56,19 @@ class RoutingProviderHardeningTest {
 
     private HttpServer server;
 
+    private static String geometry(String coordinates) {
+        return "{\"routes\":[{\"geometry\":{\"type\":\"LineString\"" + coordinates + "}}]}";
+    }
+
+    /**
+     * Checks the length first, so that a regression fails with a number instead of printing megabytes.
+     */
+    private static void assertShortMessage(Throwable thrown, String expected) {
+        assertThat(thrown).isInstanceOf(RoutingException.class);
+        assertThat(thrown.getMessage().length()).as("length of the exception message").isEqualTo(expected.length());
+        assertThat(thrown.getMessage()).isEqualTo(expected);
+    }
+
     @BeforeEach
     void startFakeOsrm() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -77,19 +90,6 @@ class RoutingProviderHardeningTest {
 
     private String baseUrl() {
         return "http://127.0.0.1:" + server.getAddress().getPort();
-    }
-
-    private static String geometry(String coordinates) {
-        return "{\"routes\":[{\"geometry\":{\"type\":\"LineString\"" + coordinates + "}}]}";
-    }
-
-    /**
-     * Checks the length first, so that a regression fails with a number instead of printing megabytes.
-     */
-    private static void assertShortMessage(Throwable thrown, String expected) {
-        assertThat(thrown).isInstanceOf(RoutingException.class);
-        assertThat(thrown.getMessage().length()).as("length of the exception message").isEqualTo(expected.length());
-        assertThat(thrown.getMessage()).isEqualTo(expected);
     }
 
     // ------------------------------------------------------------------ request timeout beyond Long.MAX_VALUE ns
@@ -179,15 +179,15 @@ class RoutingProviderHardeningTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "",
-        ",\"coordinates\":null",
-        ",\"coordinates\":[]",
-        ",\"coordinates\":[null,[1,2]]",
-        ",\"coordinates\":[[1,2],null]",
-        ",\"coordinates\":[[\"NaN\",2]]",
-        ",\"coordinates\":[[1,2],[1,\"NaN\"]]",
-        ",\"coordinates\":[[\"Infinity\",2]]",
-        ",\"coordinates\":[[1,\"-Infinity\"]]"
+            "",
+            ",\"coordinates\":null",
+            ",\"coordinates\":[]",
+            ",\"coordinates\":[null,[1,2]]",
+            ",\"coordinates\":[[1,2],null]",
+            ",\"coordinates\":[[\"NaN\",2]]",
+            ",\"coordinates\":[[1,2],[1,\"NaN\"]]",
+            ",\"coordinates\":[[\"Infinity\",2]]",
+            ",\"coordinates\":[[1,\"-Infinity\"]]"
     })
     void aRouteGeometryWithoutUsablePositionsIsARoutingFailure(String coordinates) {
         responseBody.set(geometry(coordinates));
