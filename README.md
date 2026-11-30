@@ -9,22 +9,62 @@ and partitioning heuristics that operate on them. The few concrete classes are s
 model and an OSRM HTTP client for obtaining travel-time matrices, the zone splitter, a shelf bin-packing heuristic and
 a date-time plan-code generator.
 
+**Website:** <https://liliumsoftware.github.io/lilium-optimization/>: quick start, guides, an animated walkthrough of
+every algorithm on actual library results, the evaluation, and the Javadoc.
+
+## See it in action
+
+![An overhead routing map with moving cars: 2-opt, merge, exchange, relocate, and destroy-repair reduce cost from 2,596 to 1,150 and active vehicles from six to three, while serving all 18 stops.](docs/images/routing-demo.gif)
+
+**Refine a fleet.** Follow **2-opt → merge → exchange → relocate → destroy-repair** in one actual library run.
+This example lowers total cost by **56%** and uses **three vehicles instead of six**, serving all 18 stops within
+capacity.
+Merge and inter-route improvements also use 2-opt as their local search.
+
+<details>
+<summary><strong>See how routes are built: Clarke-Wright + insertion</strong></summary>
+
+![Route construction demo: Clarke-Wright plans 13 stops on three vehicles; cheapest insertion adds five new stops to the same fleet.](docs/images/routing-construction.gif)
+
+**Build, then adapt.** Clarke-Wright constructs three routes for 13 stops. When five more stops arrive,
+cheapest insertion fits them into the same fleet. The cost rises from 900 to 1,130 because the workload grows.
+
+[View the static construction result](docs/images/routing-construction.png)
+
+</details>
+
+Both demos use integer Manhattan costs on a schematic map. Cars illustrate route traversal; playback is not execution
+time. Results are specific to these examples and depend on the input and configuration.
+
+[View the static improvement result](docs/images/routing-demo.png) · [Regenerate the demos](docs/demo/README.md)
+
 ## Goals
+
+<!-- --8<-- [start:goals] -->
 
 - Correct, predictable heuristics with explicit contracts (what is mutated, what is copied, when a move is accepted).
 - Domain independence: the library never depends on a persistence layer, a web framework or a specific routing engine.
 - Deterministic behaviour so results are reproducible for a given input and configuration.
 - Cooperative cancellation and graceful interruption of long-running searches.
 
+<!-- --8<-- [end:goals] -->
+
 ## Features
+
+<!-- --8<-- [start:features] -->
 
 - **Construction**: Clarke-Wright savings with a λ/β parameter sweep and zone locality, partial-fleet re-planning,
   k-medoids seeding, cheapest and regret insertion (the regret is summed over every plan; there is no `k`).
-- **Improvement**: 2-opt for closed and open routes, inter-route exchange and relocate (segment moves with neighbour
-  limits), destroy-and-repair (large neighbourhood search), route merging and zone-boundary un-merging, load balancing
-  by customer count or capacity.
-- **Resources**: assignment of vehicles/drivers to routes with relocate / exchange / reassign repair passes, multi-unit
-  resources, unlimited fleets, second-dispatch (re-use after return), substitute lookup.
+- **Improvement**: 2-opt for closed and open routes and Or-opt (intra-route segment moves), inter-route exchange,
+  relocate (segment moves with neighbour limits) and 2-opt* (tail exchange), destroy-and-repair, route merging and
+  zone-boundary un-merging, load balancing by customer count or capacity.
+- **Metaheuristic**: adaptive large neighbourhood search (ALNS) with simulated-annealing acceptance, seeded and
+  deterministic, using your insertion algorithms as repair operators.
+- **Feasibility**: one route feasibility gate, `isRouteFeasible`, on every route-changing algorithm, so a route rule
+  (load, length, duration, time windows) can be enforced on every move.
+- **Resources**: assignment of vehicles/drivers to routes with relocate / exchange / reassign repair passes or, opt-in,
+  an augmenting-path maximum matching; multi-unit resources, unlimited fleets, second-dispatch (re-use after return),
+  substitute lookup.
 - **Pre-processing**: pre-planning validation, splitting of oversized stops against the smallest or biggest resource,
   partitioning into independent zone groups that are optimized in parallel against one shared fleet.
 - **Cost model**: all-pairs cost matrix with nearest-neighbour ranking, zone predicates and medoids; costs are integral
@@ -32,43 +72,57 @@ a date-time plan-code generator.
 - **Extras**: a shelf heuristic for packing 3-D boxes into a container, GeoJSON model classes, and an OSRM client
   (`/route`, `/table`).
 
+<!-- --8<-- [end:features] -->
+
 ## Algorithm catalog
 
-| Package        | Class                                                                                  | Purpose                                                                                                          |
-|----------------|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|
-| `clarkewright` | `AbstractClarkeWrightAlgorithm`                                                        | Parallel, directed savings construction; λ/β grid evaluated in parallel; per-zone parameters under `LOCATION_ZONE`. |
-| `clarkewright` | `AbstractPartialClarkeWrightAlgorithm`                                                 | Re-plans freed customers against a restricted part of the fleet to consolidate work.                             |
-| `cluster`      | `AbstractKMedoidsAlgorithm`                                                            | Re-seeds plans around their medoids and re-inserts every other customer; repeats until the medoid set is stable. |
-| `insertion`    | `AbstractInsertionAlgorithm`                                                           | Cheapest or regret insertion (regret summed over all plans) of unrouted customers into existing plans.           |
-| `localsearch`  | `AbstractTwoOptAlgorithm`                                                              | First-improvement 2-opt on a closed tour.                                                                        |
-| `localsearch`  | `AbstractOpenTwoOptAlgorithm`                                                          | 2-opt variant for open routes (destination fixed last; reversal plus two relocation moves).                      |
-| `optimization` | `AbstractExchangeAlgorithm`                                                            | Swaps customer segments between two routes.                                                                      |
-| `optimization` | `AbstractRelocateAlgorithm`                                                            | Moves a customer segment from one route to another, in either direction.                                         |
-| `optimization` | `AbstractDestroyRepairAlgorithm`                                                       | Removes the worst-placed chain of customers and re-inserts them with the insertion algorithm.                    |
-| `merge`        | `AbstractMergeAlgorithm`                                                               | Fuses two routes when that lowers total cost and resources can still be assigned.                                |
-| `merge`        | `AbstractSingleUnMergeAlgorithm`, `AbstractDoubleUnMergeAlgorithm`                     | Separate routes along one or two zone boundaries.                                                                |
-| `balance`      | `AbstractNodeBalanceAlgorithm`, `AbstractCapacityBalanceAlgorithm`                     | Even out customer counts or capacity usage between routes.                                                       |
-| `assignment`   | `TrackableAssignment` (+ `Infinite…`, `SecondDispatch…`, `TrackableAlternativeFinder`) | Resource-to-route assignment and repair.                                                                         |
-| `split`        | `AbstractSplitAlgorithm`, `AbstractBigNodeSplitAlgorithm`                              | Split stops that no single resource can serve.                                                                   |
-| `split`        | `ZoneSplitAlgorithm`, `ZoneGroups`                                                     | Group routes/nodes into non-interacting zone groups; run an optimizer over the groups in parallel.               |
-| `calculation`  | `PathCostCalculation`                                                                  | Cost matrix, closest-node ranking, zone predicates, medoids.                                                     |
-| `validation`   | `ValidationChecker`                                                                    | Partition raw nodes into valid and invalid before planning.                                                      |
-| `feasibility`  | `FeasibilityChecker`                                                                   | Per-route feasibility used inside every move (hot path).                                                         |
-| `packing`      | `BinPacking`                                                                           | Shelf heuristic for 3-D boxes; reports placements and how many identical boxes fit.                              |
-| `routing`      | `RoutingProvider`, GeoJSON model                                                       | OSRM client returning millisecond matrices, durations, distances and route geometry.                             |
-| root           | `BaseAlgorithm`, `BaseAlgorithmRunner`                                                 | Cancel/interrupt signals; pipeline skeleton (initialize → plan → finalize).                                      |
+<!-- --8<-- [start:catalog] -->
+
+| Package         | Class                                                                                  | Purpose                                                                                                                                                                                                                        |
+|-----------------|----------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `clarkewright`  | `AbstractClarkeWrightAlgorithm`                                                        | Parallel, directed savings construction; λ/β grid evaluated in parallel; per-zone parameters under `LOCATION_ZONE`.                                                                                                            |
+| `clarkewright`  | `AbstractPartialClarkeWrightAlgorithm`                                                 | Re-plans freed customers against a restricted part of the fleet to consolidate work.                                                                                                                                           |
+| `cluster`       | `AbstractKMedoidsAlgorithm`                                                            | Re-seeds plans around their medoids and re-inserts every other customer; repeats until the medoid set is stable.                                                                                                               |
+| `insertion`     | `AbstractInsertionAlgorithm`                                                           | Cheapest or regret insertion (regret summed over all plans) of unrouted customers into existing plans.                                                                                                                         |
+| `localsearch`   | `AbstractTwoOptAlgorithm`                                                              | First-improvement 2-opt on a closed tour.                                                                                                                                                                                      |
+| `localsearch`   | `AbstractOpenTwoOptAlgorithm`                                                          | 2-opt variant for open routes (destination fixed last; reversal plus two relocation moves).                                                                                                                                    |
+| `localsearch`   | `AbstractOrOptAlgorithm`                                                               | Or-opt: moves a segment of 1–`maxSegmentLength` customers (optionally reversed) within its route; first improvement.                                                                                                           |
+| `optimization`  | `AbstractExchangeAlgorithm`                                                            | Swaps customer segments between two routes.                                                                                                                                                                                    |
+| `optimization`  | `AbstractRelocateAlgorithm`                                                            | Moves a customer segment from one route to another, in either direction.                                                                                                                                                       |
+| `optimization`  | `AbstractDestroyRepairAlgorithm`                                                       | Removes the worst-placed chain of customers and re-inserts them with the insertion algorithm.                                                                                                                                  |
+| `optimization`  | `AbstractTwoOptStarAlgorithm`                                                          | 2-opt* tail exchange between two routes (Potvin & Rousseau); each route keeps its own depots; can empty a route.                                                                                                               |
+| `metaheuristic` | `AbstractAlnsAlgorithm` (+ `AlnsParameters`, `AlnsDestroyOperator`, `AlnsAcceptance`)  | Adaptive large neighbourhood search: random, worst, related and route removal, your insertion algorithms as repair, adaptive operator weights, simulated-annealing or improvement-only acceptance; never worse than its input. |
+| `merge`         | `AbstractMergeAlgorithm`                                                               | Fuses two routes when that lowers total cost and resources can still be assigned.                                                                                                                                              |
+| `merge`         | `AbstractSingleUnMergeAlgorithm`, `AbstractDoubleUnMergeAlgorithm`                     | Separate routes along one or two zone boundaries.                                                                                                                                                                              |
+| `balance`       | `AbstractNodeBalanceAlgorithm`, `AbstractCapacityBalanceAlgorithm`                     | Even out customer counts or capacity usage between routes.                                                                                                                                                                     |
+| `assignment`    | `TrackableAssignment` (+ `Infinite…`, `SecondDispatch…`, `TrackableAlternativeFinder`) | Resource-to-route assignment: greedy with repair passes, or (opt-in) augmenting-path maximum matching.                                                                                                                         |
+| `split`         | `AbstractSplitAlgorithm`, `AbstractBigNodeSplitAlgorithm`                              | Split stops that no single resource can serve.                                                                                                                                                                                 |
+| `split`         | `ZoneSplitAlgorithm`, `ZoneGroups`                                                     | Group routes/nodes into non-interacting zone groups; run an optimizer over the groups in parallel.                                                                                                                             |
+| `calculation`   | `PathCostCalculation`                                                                  | Cost matrix, closest-node ranking, zone predicates, medoids.                                                                                                                                                                   |
+| `validation`    | `ValidationChecker`                                                                    | Partition raw nodes into valid and invalid before planning.                                                                                                                                                                    |
+| `feasibility`   | `FeasibilityChecker`                                                                   | Per-route feasibility: used by 2-opt, Or-opt, 2-opt* and insertion directly, and by every other route-changing algorithm through its `isRouteFeasible` gate (hot path).                                                        |
+| `packing`       | `BinPacking`                                                                           | Shelf heuristic for 3-D boxes; reports placements and how many identical boxes fit.                                                                                                                                            |
+| `routing`       | `RoutingProvider`, GeoJSON model                                                       | OSRM client returning millisecond matrices, durations, distances and route geometry.                                                                                                                                           |
+| root            | `BaseAlgorithm`, `BaseAlgorithmRunner`                                                 | Cancel/interrupt signals; pipeline skeleton (initialize → plan → finalize).                                                                                                                                                    |
+
+<!-- --8<-- [end:catalog] -->
 
 ## Requirements
+
+<!-- --8<-- [start:requirements] -->
 
 |                                   | Minimum | Verified with                          |
 |-----------------------------------|---------|----------------------------------------|
 | Java (runtime and compile target) | **21**  | OpenJDK 25 (CI builds on 21 and 25)    |
-| Maven (via the wrapper)           | 3.9.9   | 3.10.1 (bundled wrapper configuration) |
+| Maven (via the wrapper)           | 3.9.9   | 3.10.2 (bundled wrapper configuration) |
 
 Runtime dependencies: `org.slf4j:slf4j-api` (always), `tools.jackson.core:jackson-databind` 3.x (only if you use the
 `routing` package; declared `optional`). Lombok is compile-time only.
+<!-- --8<-- [end:requirements] -->
 
 ## Maven dependency
+
+<!-- --8<-- [start:dependency] -->
 
 The artifact is **not published to Maven Central** at this time. Build and install it locally, then depend on it:
 
@@ -82,8 +136,11 @@ The artifact is **not published to Maven Central** at this time. Build and insta
 
 If you use `RoutingProvider` or the GeoJSON classes, also add `tools.jackson.core:jackson-databind` (3.x) to your
 project.
+<!-- --8<-- [end:dependency] -->
 
 ## Installation
+
+<!-- --8<-- [start:installation] -->
 
 ```bash
 git clone https://github.com/liliumsoftware/lilium-optimization.git
@@ -92,8 +149,11 @@ cd lilium-optimization
 mvnw.cmd clean install        # Windows
 ```
 
+<!-- --8<-- [end:installation] -->
+
 ## Usage
 
+<!-- --8<-- [start:interfaces] -->
 Every algorithm is parameterized by three self-typed interfaces you implement:
 
 | Interface           | Represents                                   | Must provide                                                                                       |
@@ -106,7 +166,9 @@ Then subclass `PathCostCalculation` (supply the all-pairs matrix), `TrackableAss
 a route) and the algorithm templates you need (supply the `getNewPlan`-style factory hooks). A complete, compiling set
 of such implementations lives in the test sources under `src/test/java/com/github/liliumsoftware/optimization/support`
 (`TestNode`, `TestPlan`, `TestTrackable`, `MatrixCostCalculation`, `TestAssignment`, `TestClarkeWright`, …).
+<!-- --8<-- [end:interfaces] -->
 
+<!-- --8<-- [start:example] -->
 Using those implementations, an end-to-end run looks like this (taken from `PlanningPipelineTest`):
 
 ```java
@@ -131,7 +193,38 @@ plans = new ArrayList<>(new TestDestroyRepair(calculation, assignment, new Recos
 plans = new ArrayList<>(new TestMerge(calculation, assignment, new RecostingLocalSearch(calculation)).apply(plans));
 ```
 
+<!-- --8<-- [end:example] -->
+
+<!-- --8<-- [start:example-additions] -->
+The 3.2.0 additions plug into the same pipeline (taken from `ReadmeExampleTest`). Each route rule lives in one
+`FeasibilityChecker`, which is handed to the operators that take one and wired into the gate of those that do not:
+
+```java
+FeasibilityChecker<TestPlan> twoPerRoute = new MaxCustomersFeasibilityChecker(2);   // your route rule
+MatrixCostCalculation additive = problem.calculation().declareEdgeAdditive();      // cost = sum of matrix edges
+
+// Intra-route: 2-opt, then Or-opt (segments of up to 3 customers, also reversed).
+TestTwoOpt twoOpt = new TestTwoOpt(additive, twoPerRoute);
+TestOrOpt orOpt = new TestOrOpt(additive, twoPerRoute, 3, true);
+plans.replaceAll(plan -> orOpt.apply(twoOpt.apply(plan)));
+
+// Inter-route: 2-opt* tail exchange (each route keeps its depots), then relocate with the gate wired.
+plans = new ArrayList<>(new TestTwoOptStar(additive, assignment, twoOpt, twoPerRoute, 0).apply(plans));
+plans = new ArrayList<>(new TestRelocate(additive, assignment, twoOpt,
+        new TestInsertion(additive, twoPerRoute, false), ExchangeRelocateType.SIMPLE, 4, 2)
+        .withRouteFeasibility(twoPerRoute).apply(plans));
+
+// Metaheuristic: ALNS from the improved plan set, cheapest and regret insertion as repair operators.
+plans = new TestAlns(additive, assignment, twoOpt,
+        List.of(new TestInsertion(additive, twoPerRoute, false),
+                new TestInsertion(additive, twoPerRoute, true)),
+        AlnsParameters.defaults().withSeed(42).withIterations(500, 500)).apply(plans);
+```
+
+<!-- --8<-- [end:example-additions] -->
+
 Contracts every caller must respect:
+<!-- --8<-- [start:contracts] -->
 
 - Call `PathCostCalculation#initializeCostMatrix` with **every** node (depots and customers) before any algorithm runs.
 - The cost model is integer-valued by design: `calculateCost` and `getCost()` return `long`. Provider cells may be any
@@ -145,11 +238,24 @@ Contracts every caller must respect:
   node list of a copy and compare `getCost()` directly, so a cost cached before the mutation corrupts the search.
 - `FeasibilityChecker#getResult` must be free of side effects: it runs on the hot path and the library skips it for
   candidates that cannot win anyway (insertion only checks slots that beat the best one so far).
-- The `FeasibilityChecker` judges the routes that insertion builds and the reversals 2-opt tries. Routes built by
-  *splicing* are not shown to it: the `SIMPLE` and `TWO_OPT` moves of exchange and relocate, merge, un-merge and the
-  Clarke-Wright merges accept a route when its resources can be assigned (and, where costs are compared, the cost
-  drops). A rule every route must obey (a load limit, a maximum duration) therefore belongs in the
-  `TrackableAssignment#assign` hooks as well, typically by delegating to the same check.
+- Route feasibility. Every route-changing template has one gate, `protected boolean isRouteFeasible(P plan)`. It is
+  asked for every route a move creates or changes (new stops or a different resource), only for a candidate that
+  already passed the cost comparison and the resource assignment, never for an unchanged route; a refusal rejects the
+  candidate like a refused assignment. 2-opt, open 2-opt, Or-opt, 2-opt* and insertion answer it with their
+  `FeasibilityChecker`. Clarke-Wright (and partial), exchange/relocate (all types), merge, both un-merges,
+  destroy-repair, both balances, k-medoids and ALNS accept every route by default (the 3.1.0 behaviour). To enforce a
+  route rule the assignment does not capture (a load limit, a maximum duration, time windows) on every move, override
+  it, typically `return checker.getResult(plan).isFeasible();`, and give the local search the same checker. Then no
+  returned route breaks the rule unless it is an input route left unchanged, so the number of infeasible routes never
+  grows. Wiring it costs about one to two checker calls per accepted move; the `FeasibilityChecker` Javadoc lists where
+  each template asks.
+- Edge-additive costs. `CostCalculation#isEdgeAdditive()` (default `false`): return `true` only if every plan's cost is
+  the plain sum of `calculateCost(start, end)` over its consecutive stops, whatever the plan, its resource or its zone
+  (an asymmetric matrix is fine; a cost per resource or a fixed cost per route rules it out). 2-opt (closed and open),
+  Or-opt, 2-opt*, insertion and ALNS worst removal then price every candidate from the matrix in O(1) and build,
+  recost and gate only the candidates that can be accepted, with results identical to the full evaluation. A false
+  declaration is detected when a built candidate's recost (or an insertion candidate's `getDeltaCost()`) disagrees with
+  its edge sum, and fails with `IllegalStateException` rather than steering the search with wrong costs.
 - `LocalSearchAlgorithm#apply` must not modify the plan it is given (return a new plan or the argument itself):
   destroy-repair passes it the plan objects of your list. It should also be *idempotent* (improving its own result
   returns an equal plan, as the 2-opt variants are): after a merge Clarke-Wright re-runs it only on the merged route
@@ -171,6 +277,11 @@ Contracts every caller must respect:
   and its customers' zones) lists the other. A customer only moves into a plan whose zone lists the customer's zone:
   insertion checks every customer it places, and the splice moves of exchange and relocate check every stop of the
   moved segment.
+- Resource assignment strategy. Override `TrackableAssignment#isAugmentingPathRepair()` to complete a refused
+  assignment by an augmenting-path maximum matching over the same pool (instead of failing, or of the one-step
+  relocate repair). A successful greedy assignment is never touched, so results change only where the default refuses;
+  the price is up to m·u extra probes of the `assign` hook per refused call. On zone-grouped runs
+  `isExactIdleUnitDetection()` replaces the heuristic idle-unit test by an exact probe.
 - Resource order. The list-based `TrackableAssignment` overloads offer each plan the pool sorted by `comparator(plan)`;
   `InfiniteTrackableAssignment` offers every plan the whole fleet, also sorted by `comparator(plan)`, and never
   withdraws a unit.
@@ -186,26 +297,80 @@ Contracts every caller must respect:
   the sum of the matrix edges), override `isCostIndependentOfResources()` of the exchange and relocate templates to
   return `true`: candidates are then judged by cost before the fleet is re-assigned, which skips the expensive
   assignment for almost every candidate. Leave the default when a slower or dearer vehicle changes the cost.
+- Cheap vetoes on capacity-bound fleets: every candidate the resource assignment refuses costs a copy of every plan and
+  an assignment run. Override Clarke-Wright's `isMergeable(firstPlan, secondPlan)` and 2-opt*'s
+  `supports(first, second, i, j)` with a load check that the assignment implies (for example "the combined load exceeds
+  the largest vehicle"): such a veto refuses only what the assignment would refuse, so results are identical, and most
+  refused attempts become free (Clarke-Wright without local search, same solution with and without the veto: 22.6 s
+  and 10.2 GB allocated at 2 000 customers without it, 7.1 s and 1.8 GB with it; 456 s and 155 GB at 5 000 customers
+  without it, 44 s and 11 GB with it).
+- ALNS repairs with *your* insertion algorithms, so their `FeasibilityChecker` keeps repaired routes within your limits;
+  every candidate must pass `trackableAssignment.assign(otherPlans, candidate)`, and `isRouteFeasible` is asked for
+  every changed route of an accepted candidate, including routes the destroy step only shortened. Results are
+  reproducible for a seed (`AlnsParameters#seed`); `interrupt()` returns the best plan set so far (combine with
+  `BaseAlgorithmRunner#interrupt(Duration)` for a time budget). Override `newPlan` to let the repair open a route; by
+  default the number of routes never grows.
 
-Cost models can opt into edge-sum evaluation through <code>isEdgeAdditive()</code>. The default is false.
+<!-- --8<-- [end:contracts] -->
 
-Route-changing templates expose <code>isRouteFeasible</code> for stop and resource changes.
+## Constraints: what the library enforces and what you provide
 
-Insertion and 2-opt use directed edge deltas when the cost model declares edge additivity.
+<!-- --8<-- [start:constraints] -->
 
-Fleet assignment supports optional augmenting-path matching and exact idle-unit detection.
+The library knows no demand, weight, time, distance, time window, depot or driver rule. It provides the search, the
+bookkeeping and two hooks; every domain rule is your code behind those hooks.
 
-<code>AbstractAlnsAlgorithm</code> combines destroy and repair operators with seeded selection and configurable acceptance.
+**What the library guarantees by itself**
 
-Or-opt moves a short segment within a route and checks its edge cost and feasibility.
+- Customers are never duplicated. Improvement algorithms never lose a customer. Constructions document which customers
+  they may leave out: Clarke-Wright and partial Clarke-Wright leave unservable customers unplanned, insertion returns
+  only the customers it inserted, k-medoids may serve fewer than its input.
+- No resource unit is booked twice; multi-unit resources are expanded into indexed units; the optional augmenting-path
+  repair finds an assignment whenever your `assign` hooks admit one.
+- Zone rules under `OptimizationType.LOCATION_ZONE`; integral, possibly asymmetric costs (Clarke-Wright and 2-opt*
+  never reverse a route; 2-opt does, so its checker must judge the reversed order).
+- The route gate: with `isRouteFeasible` delegating to your checker, every returned route was accepted by the gate when
+  its move was accepted, or is an input route unchanged (same stops, same resource).
 
-2-opt* exchanges the customer tails of two routes, preserving each origin and destination.
+**What you provide**
 
-Set <code>savingsNeighbors()</code> to a positive limit for a granular savings list. The default considers every pair.
+1. *Resource rules* (capacity in demand units, vehicle type, depot or driver binding) in
+   `TrackableAssignment#assign(plan, unit)` and `#assign(plan, units)`: refuse a unit that does not fit.
+2. *Route rules* (maximum distance or duration, time windows, return depot, precedence) in a `FeasibilityChecker` that
+   judges a route in the order given, with the unit it holds. Pass it to 2-opt, open 2-opt, Or-opt, 2-opt* and
+   insertion, **and to every local search and insertion you nest in another template**, and override `isRouteFeasible`
+   of every other template to delegate to it.
+3. Checking the resource rules in that checker as well is recommended. Putting the route rules into the `assign` hooks
+   as well (the pre-3.2.0 way) also works for every template.
 
-The Clarke-Wright <code>isMergeable(first, second)</code> hook can reject a pair before assigning the fleet.
+**Outside the gate, by design**
+
+- Routes a nested local search changes are that local search's responsibility. Clarke-Wright, partial Clarke-Wright,
+  exchange, relocate, 2-opt* and destroy-repair run it after accepting a move; merge and ALNS judge its result.
+- Clarke-Wright gives previous plans without customers a free unit through the `assign` hooks only.
+- Insertion never changes a route's unit: a customer that only fits a larger idle vehicle is not inserted.
+- A route that is already infeasible on input is kept as it is and blocks the inter-route algorithms (exchange,
+  relocate, destroy-repair, merge, balance, ALNS): take such routes out, or split oversized stops
+  (`AbstractBigNodeSplitAlgorithm`), before improving.
+
+**Patterns**
+
+- *Multiple depots:* bind each unit to its depot in `assign`, and check the origin/destination pair in the checker. Run
+  Clarke-Wright once per depot, passing the plans built so far as previous plans. 2-opt* keeps every route's depot
+  stops. Merge keeps the first route's origin and the second's destination, so the rule must refuse mixed-depot
+  results.
+- *Time windows:* the rule depends on stop order, so the checker must simulate the given order (waiting allowed); every
+  operator asks it about the final order of the routes it accepts.
+- A complete, tested reference implementation lives in the test sources: `support/ConstraintModel`,
+  `ConstraintChecker`, `ConstraintAssignment`, with usage in the `constraint` test package. Every route-changing
+  algorithm is run there against capacity per vehicle, maximum distance and duration, time windows, multiple depots,
+  zones with capacity and asymmetric costs, and validated against an independent oracle.
+
+<!-- --8<-- [end:constraints] -->
 
 ## Package structure
+
+<!-- --8<-- [start:packages] -->
 
 ```
 com.github.liliumsoftware.optimization
@@ -220,34 +385,46 @@ com.github.liliumsoftware.optimization
 ├── feasibility     FeasibilityChecker, FeasibilityResult
 ├── generator       plan code generation
 ├── insertion       cheapest / regret insertion
-├── localsearch     2-opt
+├── localsearch     2-opt, open 2-opt, Or-opt
 ├── merge           merge / un-merge
-├── optimization    exchange, relocate, destroy-repair
+├── metaheuristic   adaptive large neighbourhood search (ALNS)
+├── optimization    exchange, relocate, 2-opt*, destroy-repair
 ├── packing         bin packing
 ├── routing         OSRM client and GeoJSON model
 ├── split           node splitting, zone grouping
 └── validation      pre-planning validation
 ```
 
+<!-- --8<-- [end:packages] -->
+
 ## Algorithm complexity
+
+<!-- --8<-- [start:complexity] -->
 
 n = customers, m = routes, k = `chain`, c = cost of one feasibility check. Figures describe one pass; most algorithms
 restart after each accepted move and run to a local fixed point, so total time depends on how many improvements exist.
 
-| Algorithm                                          | Per pass                                                                                                                 |
-|----------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `PathCostCalculation#initializeCostMatrix`         | O(n² log n) time; O(n²) space: 4 or 8 bytes per matrix cell plus one ranking reference per cell                          |
-| Clarke-Wright savings                              | O(n² log n) to build and sort savings; each saving finds its two routes in O(1); each merge attempt copies the plan list and runs one assignment; an accepted merge runs the local search on the routes it changed |
-| Cheapest insertion of one customer                 | O(m · n · c) with a plan copy per probed slot                                                                            |
-| 2-opt (closed/open)                                | O(n²) reversals per pass, each recosted in O(n)                                                                          |
-| Exchange / relocate                                | about n² start pairs in two orientations and up to n² · k candidates per scan (n² · k² with `cross`), each copying all plans and running one assignment (skipped for candidates that do not lower the cost when `isCostIndependentOfResources()` is `true`); `neighbors` prunes targets |
-| Destroy-and-repair                                 | O(n · k) destroyed chains per pass, each repaired by insertion                                                           |
-| Merge                                              | O(m²) candidate fusions per pass                                                                                         |
-| Assignment repair (relocate / exchange / reassign) | relocate and exchange: O(m²) pairs per pass, each probe copying all m plans; reassign: one probe per plan and idle unit; each repeats until no change |
-| `BinPacking#pack`                                  | O(b · rows) for b boxes: a row scans the unplaced boxes until its remaining length cannot take the smallest one          |
-| `BinPacking#getCount`                              | O(log k) packings for an answer of k                                                                                     |
+| Algorithm                                          | Per pass                                                                                                                                                                                                                                                                                                                                                                   |
+|----------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `PathCostCalculation#initializeCostMatrix`         | O(n² log n) time; O(n²) space: 4 or 8 bytes per matrix cell plus one ranking reference per cell                                                                                                                                                                                                                                                                            |
+| Clarke-Wright savings                              | O(n² log n) to build and sort n(n − 1) savings, 12 bytes each in primitive arrays (+12 while sorting, +28 with β > 0); with `savingsNeighbors()` = k > 0 at most 2·n·k savings, O(n·k) memory; each saving finds its two routes in O(1); each merge attempt copies the plan list and runs one assignment; an accepted merge runs the local search on the routes it changed |
+| Cheapest insertion of one customer                 | O(m · n · c) with a plan copy per probed slot; with `isEdgeAdditive()` O(m · n) matrix look-ups, plus a copy, a recost and a check only for slots that beat the best feasible slot of their plan so far                                                                                                                                                                    |
+| 2-opt (closed/open)                                | O(n²) reversals per pass (three candidates per pair in the open variant), each recosted in O(n); with `isEdgeAdditive()` each costed in O(1) from prefix sums rebuilt in O(n) per accepted move, and only improving candidates are built                                                                                                                                   |
+| Or-opt                                             | O(n² · L) candidates per pass (×2 with reversal), each O(1) with `isEdgeAdditive()` and O(n) otherwise                                                                                                                                                                                                                                                                     |
+| 2-opt* (tail exchange)                             | O(m² · n̄²) cut pairs per pass (n̄ = customers per route), each O(1) with `isEdgeAdditive()` and O(n̄) otherwise; every tried candidate copies the plan list and runs one assignment (`supports(first, second, i, j)` lets a cheap capacity check skip refused ones)                                                                                                          |
+| Exchange / relocate                                | about n² start pairs in two orientations and up to n² · k candidates per scan (n² · k² with `cross`), each copying all plans and running one assignment (skipped for candidates that do not lower the cost when `isCostIndependentOfResources()` is `true`); `neighbors` prunes targets                                                                                    |
+| Destroy-and-repair                                 | O(n · k) destroyed chains per pass, each repaired by insertion                                                                                                                                                                                                                                                                                                             |
+| Merge                                              | O(m²) candidate fusions per pass                                                                                                                                                                                                                                                                                                                                           |
+| Assignment repair (relocate / exchange / reassign) | relocate and exchange: O(m²) pairs per pass, each probe copying all m plans; reassign: one probe per plan and idle unit; each repeats until no change; augmenting-path matching (opt-in): only after a greedy refusal, at most m · u probes (plan copy + hook call) per call                                                                                               |
+| ALNS (per iteration)                               | one destroy of q ≤ 15 customers, one repair (cheapest insertion of q customers, regret about q/2 times that), a copy of every plan, the local search of changed routes and one assignment; the repair dominates                                                                                                                                                            |
+| `BinPacking#pack`                                  | O(b · rows) for b boxes: a row scans the unplaced boxes until its remaining length cannot take the smallest one                                                                                                                                                                                                                                                            |
+| `BinPacking#getCount`                              | O(log k) packings for an answer of k                                                                                                                                                                                                                                                                                                                                       |
+
+<!-- --8<-- [end:complexity] -->
 
 ## Build
+
+<!-- --8<-- [start:build] -->
 
 ```bash
 ./mvnw clean verify              # checkstyle, compile, tests, enforcer, JAR + sources + Javadoc JAR
@@ -257,7 +434,7 @@ restart after each accepted move and run to a local fixed point, so total time d
 ./mvnw test -Pmutation           # + PIT mutation testing, report under target/pit-reports (takes several minutes)
 ./mvnw verify -Papi-compat -DskipTests      # Revapi: public API against the last release (see below)
 ./mvnw verify -Pdependency-check -DskipTests  # OWASP Dependency-Check (needs NVD_API_KEY in the environment)
-./mvnw javadoc:javadoc           # API docs under target/reports/apidocs
+./mvnw -DskipTests package      # JAR, sources and Javadoc; API docs under target/reports/apidocs
 ./mvnw checkstyle:check          # style check alone (it also runs in every build, in the validate phase)
 ```
 
@@ -294,7 +471,11 @@ git worktree add ../lilium-optimization-3.1.0 v3.1.0
 ./mvnw verify -Papi-compat -DskipTests
 ```
 
+<!-- --8<-- [end:build] -->
+
 ## Testing
+
+<!-- --8<-- [start:testing] -->
 
 ```bash
 ./mvnw test
@@ -308,8 +489,11 @@ for ordering, exhaustive neighbourhoods for "this result is a local optimum"), a
 an optimisation must not change a result. Around them sit hand-verifiable fixtures with the arithmetic in comments,
 seeded property sweeps, an end-to-end pipeline test and a loopback fake OSRM server. Mutation testing with PIT is
 available as the opt-in `mutation` profile (see Build).
+<!-- --8<-- [end:testing] -->
 
 ## Benchmarks
+
+<!-- --8<-- [start:benchmarks] -->
 
 JMH benchmarks live in `src/jmh/java`, outside the test suite, and are only compiled by the `benchmark` profile:
 
@@ -320,7 +504,10 @@ JMH benchmarks live in `src/jmh/java`, outside the test suite, and are only comp
 
 They cover the cost matrix (build, route cost, closest-node rank), Clarke-Wright (savings generation and sorting, the
 merge walk alone, the construction with 2-opt) from 10 to 1 000 customers, 2-opt on routes of 10 to 200 stops,
-cheapest and regret insertion, and each inter-route algorithm and the whole pipeline. The instances are seeded
+cheapest and regret insertion, each inter-route algorithm and the whole pipeline, and, since 3.2.0, delta evaluation
+(`DeltaEvaluationBenchmark`: 2-opt and insertion with and without `isEdgeAdditive()`), 2-opt* and Or-opt
+(`TwoOptStarBenchmark`, `OrOptBenchmark`), long single routes of 200 to 1 000 stops (`LongRouteBenchmark`) and the
+construction and optimized pipeline at 100 to 1 000 customers (`PipelineScalingBenchmark`). The instances are seeded
 (`BenchmarkProblems`), so two builds are always measured on identical data; run them on a quiet machine and compare
 like with like (same JDK, same flags), because the absolute numbers depend on the hardware.
 
@@ -334,15 +521,49 @@ java -cp "target/classes:target/test-classes:$(cat target/cp.txt)" \
     com.github.liliumsoftware.optimization.benchmark.SolutionReport 20 20,50,100
 ```
 
+`Evaluation` (same source set) is the reproducible evaluation framework for comparing algorithms and pipelines:
+
+- **Instance families** (seeded, documented in `InstanceFamilies` in the test sources): uniform, clustered,
+  geographical (a synthetic metropolitan region with road-detour distances in metres), asymmetric (directed slope and
+  one-way costs), tight fleet, spare fleet, mixed vehicle capacities, demand-based capacity, and long routes.
+- **Configurations** (`EvaluationConfigurations`): `cw`, `cw+veto`, `cw+2opt`, `cw+2opt+oropt`, `pipeline` (the
+  default descent: Clarke-Wright with 2-opt, exchange, relocate, destroy-repair, merge), `pipeline+alns`, `optimized`
+  (every opt-in switch that is truthful for the instances: edge-additive costs, Or-opt, the Clarke-Wright merge veto,
+  2-opt* with a load veto, cost-first exchange and relocate), `cw-granular20+2opt+oropt`, and the augmenting-path
+  variants on tight and mixed fleets.
+- **Metrics**: cost from an independent oracle, vehicles, customers served, constraint violations (an independent
+  validator checks every solution), wall time, allocated bytes, and for instances of up to 8 customers the gap to the
+  exact optimum (`ExactSolver`, test sources).
+- **Budgets**: a configuration whose predicted run time exceeds `--budget` is reported as SKIPPED, a run over `--hard`
+  seconds is cancelled and reported as TIMEOUT, so a grid never runs for hours unnoticed.
+
+It prints one machine-readable `RUN` line per run (with a solution digest) and writes aggregate markdown tables (mean,
+median, min/max, paired difference and win/tie/loss counts against `pipeline`). The commands for every published table
+are in its Javadoc, for example:
+
+```bash
+java -Xmx8g -cp "target/classes:target/test-classes:$(cat target/cp.txt)" \
+    com.github.liliumsoftware.optimization.benchmark.Evaluation --sizes=100 --seeds=3 --budget=60 --out=target/eval-100
+```
+
+It writes one Markdown table per instance family to `<out>.md` and every single run, with its solution digest, to
+`<out>.runs.txt`.
+<!-- --8<-- [end:benchmarks] -->
+
 ## Maven Wrapper
 
+<!-- --8<-- [start:wrapper] -->
+
 The repository ships the Maven Wrapper 3.3.4 (`only-script` type: no binary JAR is committed). `./mvnw` downloads Apache
-Maven 3.10.1 on first use into `~/.m2/wrapper` and verifies its SHA-256 (`distributionSha256Sum` in
+Maven 3.10.2 on first use into `~/.m2/wrapper` and verifies its SHA-256 (`distributionSha256Sum` in
 `.mvn/wrapper/maven-wrapper.properties`). No global Maven installation is required.
 
 To upgrade the wrapped Maven version, change `distributionUrl` and `distributionSha256Sum` together.
+<!-- --8<-- [end:wrapper] -->
 
 ## Contributing
+
+<!-- --8<-- [start:contributing] -->
 
 1. Fork and create a branch from `develop` named `feature/<short-description>` (or `hotfix/<short-description>` from
    `main`).
@@ -352,7 +573,11 @@ To upgrade the wrapped Maven version, change `distributionUrl` and `distribution
    `refactor: …`, `chore: …`.
 5. Public behaviour changes must update the README and Javadoc in the same change.
 
+<!-- --8<-- [end:contributing] -->
+
 ## Git Flow
+
+<!-- --8<-- [start:gitflow] -->
 
 | Branch          | Purpose                                                                                                |
 |-----------------|--------------------------------------------------------------------------------------------------------|
@@ -362,7 +587,11 @@ To upgrade the wrapped Maven version, change `distributionUrl` and `distribution
 | `release/X.Y.Z` | stabilization of a release, branched from `develop`, merged into `main` and back into `develop`        |
 | `hotfix/*`      | fixes to a released version, branched from `main`, merged into `main` and `develop`                    |
 
+<!-- --8<-- [end:gitflow] -->
+
 ## Release procedure
+
+<!-- --8<-- [start:release] -->
 
 Releases use the [Maven Release Plugin](https://maven.apache.org/maven-release/maven-release-plugin/) on a Git Flow
 release branch. The plugin is configured to tag as `vX.Y.Z`, to **not push** and to **not deploy**; those steps are
@@ -381,34 +610,43 @@ git branch -d release/1.0.0
 
 Pushing branches/tags and publishing artifacts to a repository require explicit configuration (`distributionManagement`,
 credentials) that this project does not ship.
+<!-- --8<-- [end:release] -->
 
 ## Versioning
+
+<!-- --8<-- [start:versioning] -->
 
 Semantic Versioning (`MAJOR.MINOR.PATCH`): a new backward-compatible capability bumps MINOR, a backward-compatible fix
 bumps PATCH, a breaking public API change bumps MAJOR. Tags are `vX.Y.Z`. The latest release is `3.1.0`; development
 continues on `develop` as `3.2.0-SNAPSHOT` (new protected hooks and public methods).
-lists what changes between releases, behaviour changes first.
+<!-- --8<-- [end:versioning] -->
 
 ## Thread-safety
 
+<!-- --8<-- [start:threads] -->
+
 Every class in the library is safe to share between threads. The guarantees, by class family:
 
-| Classes                                                                                                                      | Guarantee                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-|------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| All `Abstract*Algorithm` templates, `LocalSearchAlgorithm`, `ZoneSplitAlgorithm`, `BinPacking`, `TrackableAlternativeFinder` | No mutable instance state beyond the two signal flags below; one instance may run concurrently on independent inputs. The plan lists you pass in are mutated, so never share one input list between concurrent runs. The zone-group entry points (`apply(plans, maxSplitCount)`) run their groups in parallel (see `ZoneGroups`).                                                                                                                                                                                                                                                                                          |
-| `DateTimePlanCodeGenerator`                                                                                                  | Thread-safe. It keeps the timestamp of the last code it generated in an atomic reference, so the codes one instance generates are distinct and increasing even when the clock has not advanced between two calls; share one instance per process.                                                                                                                                                                                                                                                                                                                                                                          |
-| `BaseAlgorithm#cancel()` / `interrupt()`                                                                                     | Volatile flags, safe to raise from any thread. They are scoped to the instance: cancelling stops every run in progress on that instance, and the flags are never reset. Use one set of algorithm instances per planning run when runs must be cancellable independently (this is what `BaseAlgorithmRunner` subclasses normally do).                                                                                                                                                                                                                                                                                       |
-| `AbstractPartialClarkeWrightAlgorithm`                                                                                       | Its restricted resource pool is per call and is handed explicitly to the parallel λ/β sweep workers; concurrent `apply` calls on one instance cannot see each other's pool.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `PathCostCalculation`                                                                                                        | The matrix and the ranking are built privately and published together as one immutable snapshot through a single volatile reference. `initializeCostMatrix` may run at any time while other threads query; a single query (one edge cost, one ranking) sees the complete old state or the complete new one, never a mix. A query that reads several edges (`calculateCost(plan)`, `getMedoid`, `calculateMedoidToOthersCost`) reads the snapshot per edge, so re-initializing while it runs may mix both matrices or fail on a code the new matrix lacks: do not re-initialize while algorithms are using the calculation. |
-| `TrackableAssignment`                                                                                                        | Each `assign…` call copies the pool into a private working list; the pool reference is volatile and the second-dispatch mutators are synchronized. `getTrackables()` is unmodifiable. Zone groups run against one fleet through `ZoneGroups`: first in parallel, each group limited to the units its own plans hold, then one after the other in input order with access to the idle units, so no unit is ever booked twice and the result does not depend on thread timing.                                                                                                                                               |
-| `ValidationChecker`, `AbstractBigNodeSplitAlgorithm`                                                                         | Stateful by design (they publish results through getters). Entry points are synchronized, results are built completely before publication, and the getters return unmodifiable lists / snapshots; `ValidationChecker` publishes its valid and invalid lists together through one volatile reference, and `AbstractBigNodeSplitAlgorithm` records the plans of a call only once the call has completed and never hands out a unit consumed by an earlier call. Use one instance per run when you need several results side by side. Read both lists of one validation run together with `ValidationChecker#getPartition()`; the two separate getters can straddle a concurrent `validate`.                                                                                         |
-| `RoutingProvider`                                                                                                            | One thread-safe `HttpClient` per provider, per-thread coordinate formatter; usable from any thread. `AutoCloseable`; a caller-supplied client is never closed by the provider. Every call is bounded by a request timeout covering the whole exchange, response body included: 30 s by default, any duration you pass, or none with `NO_REQUEST_TIMEOUT`. A response body is read into memory up to the response limit (512 MiB by default, configurable, `NO_RESPONSE_LIMIT` for none); a larger answer ends the call with a `RoutingException`. Text quoted from the server in exception messages and logs is truncated.                                                                                                                                                       |
-| GeoJSON model (`Point`, `LngLatAlt`, `Geometry`, `Crs`, …), `InsertionCandidate`, records                                    | Value objects. Records are immutable; `InsertionCandidate` (Lombok `@Data`, final fields) is shallowly immutable — the plans it references are mutable. The GeoJSON beans have setters for Jackson binding: treat them as immutable after construction/deserialization, or confine mutation to one thread.                                                                                                                                                                                                                                                                                                                 |
+| Classes                                                                                                                      | Guarantee                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+|------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| All `Abstract*Algorithm` templates, `LocalSearchAlgorithm`, `ZoneSplitAlgorithm`, `BinPacking`, `TrackableAlternativeFinder` | No mutable instance state beyond the two signal flags below; one instance may run concurrently on independent inputs. The plan lists you pass in are mutated, so never share one input list between concurrent runs. The zone-group entry points (`apply(plans, maxSplitCount)`) run their groups in parallel (see `ZoneGroups`).                                                                                                                                                                                                                                                                                                                                                         |
+| `DateTimePlanCodeGenerator`                                                                                                  | Thread-safe. It keeps the timestamp of the last code it generated in an atomic reference, so the codes one instance generates are distinct and increasing even when the clock has not advanced between two calls; share one instance per process.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `BaseAlgorithm#cancel()` / `interrupt()`                                                                                     | Volatile flags, safe to raise from any thread. They are scoped to the instance: cancelling stops every run in progress on that instance, and the flags are never reset. Use one set of algorithm instances per planning run when runs must be cancellable independently (this is what `BaseAlgorithmRunner` subclasses normally do).                                                                                                                                                                                                                                                                                                                                                      |
+| `AbstractPartialClarkeWrightAlgorithm`                                                                                       | Its restricted resource pool is per call and is handed explicitly to the parallel λ/β sweep workers; concurrent `apply` calls on one instance cannot see each other's pool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `PathCostCalculation`                                                                                                        | The matrix and the ranking are built privately and published together as one immutable snapshot through a single volatile reference. `initializeCostMatrix` may run at any time while other threads query; a single query (one edge cost, one ranking) sees the complete old state or the complete new one, never a mix. A query that reads several edges (`calculateCost(plan)`, `getMedoid`, `calculateMedoidToOthersCost`) reads the snapshot per edge, so re-initializing while it runs may mix both matrices or fail on a code the new matrix lacks: do not re-initialize while algorithms are using the calculation.                                                                |
+| `TrackableAssignment`                                                                                                        | Each `assign…` call copies the pool into a private working list; the pool reference is volatile and the second-dispatch mutators are synchronized. `getTrackables()` is unmodifiable. Zone groups run against one fleet through `ZoneGroups`: first in parallel, each group limited to the units its own plans hold, then one after the other in input order with access to the idle units, so no unit is ever booked twice and the result does not depend on thread timing.                                                                                                                                                                                                              |
+| `ValidationChecker`, `AbstractBigNodeSplitAlgorithm`                                                                         | Stateful by design (they publish results through getters). Entry points are synchronized, results are built completely before publication, and the getters return unmodifiable lists / snapshots; `ValidationChecker` publishes its valid and invalid lists together through one volatile reference, and `AbstractBigNodeSplitAlgorithm` records the plans of a call only once the call has completed and never hands out a unit consumed by an earlier call. Use one instance per run when you need several results side by side. Read both lists of one validation run together with `ValidationChecker#getPartition()`; the two separate getters can straddle a concurrent `validate`. |
+| `RoutingProvider`                                                                                                            | One thread-safe `HttpClient` per provider, per-thread coordinate formatter; usable from any thread. `AutoCloseable`; a caller-supplied client is never closed by the provider. Every call is bounded by a request timeout covering the whole exchange, response body included: 30 s by default, any duration you pass, or none with `NO_REQUEST_TIMEOUT`. A response body is read into memory up to the response limit (512 MiB by default, configurable, `NO_RESPONSE_LIMIT` for none); a larger answer ends the call with a `RoutingException`. Text quoted from the server in exception messages and logs is truncated.                                                                |
+| GeoJSON model (`Point`, `LngLatAlt`, `Geometry`, `Crs`, …), `InsertionCandidate`, records                                    | Value objects. Records are immutable; `InsertionCandidate` (Lombok `@Data`, final fields) is shallowly immutable — the plans it references are mutable. The GeoJSON beans have setters for Jackson binding: treat them as immutable after construction/deserialization, or confine mutation to one thread.                                                                                                                                                                                                                                                                                                                                                                                |
 
 Your own `Nodeable`/`Planable`/`Trackable` implementations must honour the same rule: the library mutates only the
 copies it creates through `copy()`, so `copy()` must return an independent object.
+A directly constructed `ValidationChecker.Partition` also snapshots both input lists.
+<!-- --8<-- [end:threads] -->
 
 ## Known limitations
+
+<!-- --8<-- [start:limitations] -->
 
 - Heuristics, not exact methods: every algorithm returns a feasible solution that is at best a local optimum of its
   own neighbourhood and depends on input order and parameters. Nothing here proves or claims a global optimum.
@@ -420,15 +658,30 @@ copies it creates through `copy()`, so `copy()` must return an independent objec
   fewer routes are preferred over cost (λ and β only change the order in which merges are tried). With open routes,
   routes without an origin stop, λ > 1 or non-metric matrices a merge may therefore raise the total cost. Override
   `isMergeable` to keep only positive savings.
+- Granular savings (`AbstractClarkeWrightAlgorithm#savingsNeighbors()`, off by default) never merge two routes whose end
+  customers are not near neighbours. With a fleet that barely fits, and especially on clustered data, the routes left
+  over can outnumber the vehicles and their customers are dropped (5 000 clustered customers, k = 20: 87 unserved).
+  With a few long routes it is worse (vehicles of 250 customers, k = 20: 12 to 19 % unserved), because late merges
+  join far-apart route ends. Use it for many short routes with fleet slack, and check `getUnplannedNodes`.
 - A fleet that cannot serve every customer leaves customers out: Clarke-Wright drops the routes that get no resource
   (recover them with `getUnplannedNodes`). It retries savings that were refused while every unit was taken, which
   serves more customers on tight fleets than a single walk, but it is still a greedy packing.
-- Resource assignment is greedy with repair passes, not a maximum matching: it can fail to assign a plan set for
-  which an assignment exists that needs two or more simultaneous hand-overs, and the search then treats that
-  candidate as not servable.
+- Resource assignment is greedy with repair passes by default, not a maximum matching: it can fail to assign a plan
+  set for which an assignment exists that needs two or more simultaneous hand-overs, and the search then treats that
+  candidate as not servable. `isAugmentingPathRepair()` closes that gap at the price of extra hook calls.
 - Zone-grouped runs (`apply(plans, maxSplitCount)`) trade quality for parallelism: a group is given a second pass
-  with the idle units only when a cheap per-plan test sees that it wanted one, so a grouped run can stop short of
-  what the same optimizer finds on all plans as one group. The result is always valid.
+  with the idle units only when a test sees that it wanted one. By default that test is a cheap per-plan heuristic;
+  `isExactIdleUnitDetection()` makes it exact for refused assignments and also gives a second pass to refused groups
+  when another group freed a unit. Even then a grouped run can stop short of what the same optimizer finds on all
+  plans as one group. The result is always valid.
+- The route feasibility gate accepts every route by default (compatibility with 3.1.0): a route rule enforced only in
+  a `FeasibilityChecker` holds for every move only once `isRouteFeasible` is overridden as described above.
+- ALNS is a metaheuristic: its result depends on the seed and the iteration budget, and more iterations are not always
+  better under a different cooling schedule. It improves an existing plan set and never adds customers the input
+  does not serve. The default start temperature is tuned for 1 000–5 000 iterations; use
+  `AlnsParameters#geometricCoolingRate` when changing the iteration count.
+- 2-opt* judges a candidate with the resources its routes already hold: with resource-dependent costs, a tail exchange
+  that only pays after a change of resources is not found.
 - K-medoids returns its best round (most customers served, then lowest cost), which may still serve fewer customers
   than its input (recover them with `getUnplannedNodes`).
 - `RoutingProvider` targets the OSRM HTTP API response shape; other routing engines need their own client. One
@@ -436,9 +689,13 @@ copies it creates through `copy()`, so `copy()` must return an independent objec
 - Costs are integral `long`s; a fractional provider cell is truncated. Savings are computed in `double`, exact for
   costs below 2⁵³.
 
+<!-- --8<-- [end:limitations] -->
+
 ## Documentation
 
-- Javadoc: `./mvnw javadoc:javadoc` → `target/reports/apidocs/index.html`
+- Website: <https://liliumsoftware.github.io/lilium-optimization/> (guides, algorithm animations, Javadoc)
+- Javadoc: `./mvnw -DskipTests package` → `target/reports/apidocs/index.html` (the Javadoc runs on delomboked sources,
+  which `package` generates first)
 
 ## License
 

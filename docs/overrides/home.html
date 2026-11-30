@@ -1,0 +1,277 @@
+{#-
+The homepage. Its content lives here rather than in Markdown because the layout is full-bleed; docs/index.md only
+selects this template and carries the page title and description.
+-#}
+{% extends "main.html" %}
+
+{% block tabs %}
+{{ super() }}
+<div class="lo-home">
+    <a id="__skip" tabindex="-1"></a>
+
+    <section aria-labelledby="lo-hero-title" class="lo-hero">
+        <div class="lo-hero__inner">
+            <div class="lo-hero__text">
+                <h1 id="lo-hero-title">Vehicle-routing heuristics for Java, on your own domain model.</h1>
+                <p class="lo-hero__lead">
+                    Implement three small interfaces for your stops, routes and vehicles, plug in a cost matrix, and
+                    chain
+                    construction, improvement and assignment algorithms. No database, web framework or routing engine is
+                    required.
+                </p>
+                <div class="lo-actions">
+                    <a class="lo-button lo-button--primary" href="{{ 'getting-started/quick-start/' | url }}">Read the
+                        quick start</a>
+                    <a class="lo-button" href="{{ 'algorithms/' | url }}">Browse the algorithms</a>
+                </div>
+                <dl class="lo-hero__facts">
+                    <div>
+                        <dt>Java</dt>
+                        <dd>21 or later</dd>
+                    </div>
+                    <div>
+                        <dt>Runtime dependency</dt>
+                        <dd>SLF4J only</dd>
+                    </div>
+                    <div>
+                        <dt>License</dt>
+                        <dd>Apache 2.0</dd>
+                    </div>
+                </dl>
+            </div>
+            <figure class="lo-player lo-player--hero" data-autoplay data-story="pipeline">
+                <img alt="A map of eighteen stops served by three vehicles from one depot, the result of five improvement heuristics."
+                     height="910" src="{{ 'assets/demos/pipeline.png' | url }}"
+                     width="1440">
+                <figcaption class="lo-hero__note">
+                    One continuous run of the library: 2-opt, merge, exchange, relocate and destroy-and-repair take
+                    eighteen
+                    stops from six vehicles to three. Costs are integer Manhattan distances; the streets are
+                    illustrative.
+                </figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <section aria-labelledby="lo-steps-title" class="lo-section lo-steps">
+        <div class="lo-section__inner">
+            <h2 id="lo-steps-title">How it fits into your code</h2>
+            <p class="lo-section__lead">
+                Every algorithm is a template with a few hooks. You keep your entities; the library supplies the search.
+            </p>
+            <ol class="lo-route-steps">
+                <li>
+                    <h3>Model your domain</h3>
+                    <p>Implement <code>Nodeable</code> for stops, <code>Planable</code> for routes and
+                        <code>Trackable</code>
+                        for vehicles or drivers. Each needs a code and a deep copy.</p>
+                    <pre><code>record Stop(String code, Type type, …)
+        implements Nodeable&lt;Stop&gt; { … }</code></pre>
+                </li>
+                <li>
+                    <h3>Supply the costs</h3>
+                    <p>Subclass <code>PathCostCalculation</code> and return a matrix: from OSRM, a database or a
+                        formula.
+                        Costs are integers, such as milliseconds or metres.</p>
+                    <pre><code>int[][] getCostMatrix(List&lt;Stop&gt; all) {
+    return osrm.table(all);
+}</code></pre>
+                </li>
+                <li>
+                    <h3>Chain the algorithms</h3>
+                    <p>Construct with Clarke-Wright, then improve with 2-opt, exchange, relocate or ALNS. Every call
+                        returns
+                        plans you own.</p>
+                    <pre><code>plans = clarkeWright.plan(depot, stops);
+plans = exchange.apply(plans);
+plans = alns.apply(plans);</code></pre>
+                </li>
+            </ol>
+            <p class="lo-section__more"><a href="{{ 'getting-started/concepts/' | url }}">Core concepts: the three
+                interfaces, the cost model and composition</a></p>
+        </div>
+    </section>
+
+    <section aria-labelledby="lo-explorer-title" class="lo-section lo-explorer">
+        <div class="lo-section__inner">
+            <h2 id="lo-explorer-title">Watch each algorithm work</h2>
+            <p class="lo-section__lead">
+                Every animation replays actual results of the library on the same eighteen stops. Pick an algorithm.
+            </p>
+            <div class="lo-explorer__layout">
+                <nav aria-label="Algorithms" class="lo-explorer__list">
+                    {% set groups = [
+                    ("Build routes", [
+                    ("clarke-wright", "Clarke-Wright savings", "Merge return trips into routes",
+                    "algorithms/construction/#clarke-wright-savings"),
+                    ("insertion", "Cheapest and regret insertion", "Fit new stops into existing routes",
+                    "algorithms/construction/#insertion"),
+                    ("k-medoids", "K-medoids", "Re-seed routes around their medoids",
+                    "algorithms/construction/#k-medoids")]),
+                    ("Improve one route", [
+                    ("two-opt", "2-opt", "Reverse segments to remove crossings", "algorithms/intra-route/#2-opt"),
+                    ("or-opt", "Or-opt", "Move short segments within a route", "algorithms/intra-route/#or-opt")]),
+                    ("Improve between routes", [
+                    ("exchange", "Exchange", "Swap stops between two routes", "algorithms/inter-route/#exchange"),
+                    ("relocate", "Relocate", "Move stops to another route", "algorithms/inter-route/#relocate"),
+                    ("two-opt-star", "2-opt*", "Swap the tails of two routes",
+                    "algorithms/inter-route/#2-opt-tail-exchange"),
+                    ("destroy-repair", "Destroy and repair", "Remove a chain, reinsert it",
+                    "algorithms/inter-route/#destroy-and-repair")]),
+                    ("Shape the fleet", [
+                    ("merge", "Merge", "Fuse routes onto fewer vehicles", "algorithms/merge-balance/#merge"),
+                    ("balance", "Balance", "Even out the workload", "algorithms/merge-balance/#balance"),
+                    ("zones", "Zones", "Keep routes inside their district", "algorithms/zones/")]),
+                    ("Search wider", [
+                    ("alns", "ALNS", "Adaptive large neighbourhood search", "algorithms/alns/")]),
+                    ] %}
+                    {% for title, items in groups %}
+                    <h3 class="lo-explorer__group">{{ title }}</h3>
+                    <ul>
+                        {% for story, name, summary, link in items %}
+                        <li>
+                            <button aria-pressed="{{ 'true' if story == 'clarke-wright' else 'false' }}"
+                                    class="lo-explorer__item" data-link="{{ link | url }}"
+                                    data-name="{{ name }}" data-story="{{ story }}"
+                                    type="button">
+                                <span class="lo-explorer__name">{{ name }}</span>
+                                <span class="lo-explorer__summary">{{ summary }}</span>
+                            </button>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endfor %}
+                </nav>
+                <div class="lo-explorer__stage">
+                    <figure class="lo-player" data-autoplay data-story="clarke-wright" id="lo-explorer-player">
+                        <img alt="Three routes built by Clarke-Wright savings over eighteen stops." height="910"
+                             loading="lazy" src="{{ 'assets/demos/clarke-wright.png' | url }}"
+                             width="1440">
+                    </figure>
+                    <p class="lo-explorer__link"><a href="{{ 'algorithms/construction/#clarke-wright-savings' | url }}"
+                                                    id="lo-explorer-more">How Clarke-Wright savings works</a></p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section aria-labelledby="lo-trust-title" class="lo-section lo-trust">
+        <div class="lo-section__inner">
+            <h2 id="lo-trust-title">Predictable by contract</h2>
+            <p class="lo-section__lead">
+                Heuristics give no optimality proof, so the library makes everything else explicit: what it mutates,
+                what it
+                copies, and when it accepts a move.
+            </p>
+            <div class="lo-trust__grid">
+                <div class="lo-trust__item">
+                    <h3>Deterministic</h3>
+                    <p>The same input and configuration give the same plans. Randomised search takes a seed, and
+                        parallel
+                        work is merged in input order.</p>
+                </div>
+                <div class="lo-trust__item">
+                    <h3>Your rules on every move</h3>
+                    <p>One route feasibility gate on every route-changing algorithm enforces capacity, duration or time
+                        windows: whatever your checker knows.</p>
+                </div>
+                <div class="lo-trust__item">
+                    <h3>Stoppable at any time</h3>
+                    <p><code>cancel()</code> aborts a run; <code>interrupt()</code> makes improvement algorithms return
+                        the
+                        best plans found so far. Both are safe from any thread.</p>
+                </div>
+                <div class="lo-trust__item">
+                    <h3>Checked independently</h3>
+                    <p>Tests compare results with oracles that share no code with the library: brute-force optima, an
+                        independent cost model and exhaustive neighbourhoods.</p>
+                </div>
+            </div>
+            <p class="lo-section__more"><a href="{{ 'guides/contracts/' | url }}">Read the usage contracts</a></p>
+        </div>
+    </section>
+
+    <section aria-labelledby="lo-evaluation-title" class="lo-section lo-evaluation">
+        <div class="lo-section__inner">
+            <h2 id="lo-evaluation-title">Close to optimal where it can be checked</h2>
+            <div class="lo-evaluation__layout">
+                <div>
+                    <p>On 160 instances small enough for an exact solver, the default pipeline lands 0.29 % above the
+                        optimum on
+                        average, and 0.06 % when ALNS follows it.</p>
+                    <p>Every cost is recomputed by an independent oracle, every solution is validated, and every run is
+                        reproducible from its seed.</p>
+                    <p class="lo-section__more"><a href="{{ 'performance/evaluation/' | url }}">See the full
+                        evaluation</a></p>
+                </div>
+                {% include "partials/chart-gap.html" %}
+            </div>
+        </div>
+    </section>
+
+    <section aria-labelledby="lo-install-title" class="lo-section lo-install">
+        <div class="lo-section__inner lo-install__inner">
+            <div>
+                <h2 id="lo-install-title">Add it to your build</h2>
+                <p>The artifact is not on Maven Central yet. Install it from source with the bundled Maven Wrapper, then
+                    declare the dependency.</p>
+                <p class="lo-section__more"><a href="{{ 'getting-started/installation/' | url }}">Installation
+                    details</a></p>
+            </div>
+            <div class="lo-install__code">
+          <pre><code>git clone https://github.com/liliumsoftware/lilium-optimization.git
+cd lilium-optimization &amp;&amp; ./mvnw clean install</code></pre>
+                <pre><code>&lt;dependency&gt;
+    &lt;groupId&gt;com.github.liliumsoftware&lt;/groupId&gt;
+    &lt;artifactId&gt;lilium-optimization&lt;/artifactId&gt;
+    &lt;version&gt;{{ config.extra.release }}&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+            </div>
+        </div>
+    </section>
+
+</div>
+{% endblock %}
+
+{% block site_nav %}{% endblock %}
+
+{% block container %}{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    (() => {
+        const list = document.querySelector('.lo-explorer__list');
+        const stage = document.querySelector('.lo-explorer__stage');
+        if (!list || !stage || !window.loRoutePlayer) {
+            return;
+        }
+        const posters = "{{ 'assets/demos/' | url }}";
+        list.addEventListener('click', event => {
+            const button = event.target.closest('.lo-explorer__item');
+            if (!button || button.getAttribute('aria-pressed') === 'true') {
+                return;
+            }
+            for (const other of list.querySelectorAll('.lo-explorer__item')) {
+                other.setAttribute('aria-pressed', other === button ? 'true' : 'false');
+            }
+            const figure = document.createElement('figure');
+            figure.className = 'lo-player';
+            figure.id = 'lo-explorer-player';
+            figure.dataset.story = button.dataset.story;
+            figure.setAttribute('data-autoplay', '');
+            const poster = document.createElement('img');
+            poster.src = `${posters}${button.dataset.story}.png`;
+            poster.width = 1440;
+            poster.height = 910;
+            poster.alt = `${button.dataset.name}: the final routes.`;
+            figure.appendChild(poster);
+            document.getElementById('lo-explorer-player').replaceWith(figure);
+            const more = document.getElementById('lo-explorer-more');
+            more.href = button.dataset.link;
+            more.textContent = `How ${button.dataset.name} works`;
+            window.loRoutePlayer.start(stage);
+        });
+    })();
+</script>
+{% endblock %}

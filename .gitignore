@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Website toolchain (docs/build-site.sh)
+.venv/
+__pycache__/
