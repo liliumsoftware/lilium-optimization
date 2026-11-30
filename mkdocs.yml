@@ -1,0 +1,155 @@
+# Website for lilium-optimization, built with Zensical (https://zensical.org), which reads this MkDocs-format
+# configuration. The same file builds with Material for MkDocs 9.7: it uses no plugins and no hooks.
+# Build: docs/build-site.sh (adds the Javadoc under /api/ and builds in strict mode). Output: target/site-pages.
+
+site_name: lilium-optimization
+site_url: https://liliumsoftware.github.io/lilium-optimization/
+site_description: >-
+  Vehicle-routing heuristics for Java: Clarke-Wright, insertion, 2-opt, Or-opt, exchange, relocate, 2-opt*,
+  destroy-and-repair, merge, balance, k-medoids and ALNS as templates over your own domain model.
+site_author: Lilium Software
+repo_url: https://github.com/liliumsoftware/lilium-optimization
+repo_name: liliumsoftware/lilium-optimization
+edit_uri: edit/develop/docs/
+copyright: Copyright the original author or authors · Apache License 2.0
+
+docs_dir: docs
+site_dir: target/site-pages
+strict: true
+exclude_docs: |
+  demo/
+  overrides/
+  build-site.sh
+  requirements.txt
+
+validation:
+  omitted_files: warn
+  absolute_links: info
+  unrecognized_links: warn
+  anchors: warn
+
+theme:
+  name: material
+  custom_dir: docs/overrides
+  language: en
+  font: false
+  logo: assets/brand/mark.svg
+  favicon: assets/brand/favicon.svg
+  icon:
+    repo: fontawesome/brands/github
+  features:
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - content.tooltips
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.footer
+    - navigation.top
+    - navigation.path
+    - navigation.tracking
+    - search.highlight
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: lucide/sun-moon
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: lucide/sun
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: lucide/moon
+        name: Switch to system preference
+
+extra_css:
+  - assets/css/site.css
+extra_javascript:
+  - assets/js/route-player.js
+
+extra:
+  generator: false
+  # The release shown in dependency snippets; docs/build-site.sh sets it from the POM or the latest tag.
+  release: !ENV [ LO_RELEASE, "3.1.0" ]
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/liliumsoftware/lilium-optimization
+      name: Source on GitHub
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.snippets:
+      base_path: [ "." ]
+      restrict_base_path: false
+      check_paths: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:zensical.extensions.emoji.twemoji
+      emoji_generator: !!python/name:zensical.extensions.emoji.to_svg
+
+nav:
+  - Home: index.md
+  - Get started:
+      - getting-started/index.md
+      - Installation: getting-started/installation.md
+      - Quick start: getting-started/quick-start.md
+      - Core concepts: getting-started/concepts.md
+  - Algorithms:
+      - algorithms/index.md
+      - Construction: algorithms/construction.md
+      - Within a route: algorithms/intra-route.md
+      - Between routes: algorithms/inter-route.md
+      - Merge and balance: algorithms/merge-balance.md
+      - ALNS: algorithms/alns.md
+      - Resource assignment: algorithms/assignment.md
+      - Zones and splitting: algorithms/zones.md
+      - Utilities: algorithms/utilities.md
+  - Guides:
+      - guides/index.md
+      - Building a pipeline: guides/pipeline.md
+      - Constraints and feasibility: guides/constraints.md
+      - The cost model: guides/cost-model.md
+      - Cancellation and interruption: guides/cancellation.md
+      - Thread-safety: guides/thread-safety.md
+      - Usage contracts: guides/contracts.md
+  - Performance:
+      - performance/index.md
+      - Complexity: performance/complexity.md
+      - Evaluation: performance/evaluation.md
+      - Benchmarks: performance/benchmarks.md
+  - Reference:
+      - reference/index.md
+      - API (Javadoc): reference/api.md
+      - Package structure: reference/packages.md
+      - Known limitations: reference/limitations.md
+  - Project:
+      - project/index.md
+      - Contributing: project/contributing.md
+      - Building and testing: project/build.md
+      - Releases and versioning: project/releases.md
+      - License: project/license.md

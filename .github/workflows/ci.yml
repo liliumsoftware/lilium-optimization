@@ -69,3 +69,36 @@ jobs:
           (cd ../baseline && ./mvnw -B -ntp install -DskipTests)
       - name: Revapi
         run: ./mvnw -B -ntp verify -Papi-compat -DskipTests
+
+  website:
+    runs-on: ubuntu-latest
+    name: website builds, every link resolves
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+      - name: Install the site generator
+        run: pip install -r docs/requirements.txt
+      # Strict build (broken page links and anchors fail), Javadoc, then a check of every link and asset.
+      - name: Build and check the site
+        run: docs/build-site.sh
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      # Every stage of every route-player story, driven through the player's controls in jsdom.
+      - name: Route player test
+        run: |
+          cd "$RUNNER_TEMP"
+          npm install --no-save --silent jsdom@31
+          cp "$GITHUB_WORKSPACE/docs/demo/route-player.test.mjs" .
+          node route-player.test.mjs "$GITHUB_WORKSPACE"
