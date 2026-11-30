@@ -1,0 +1,103 @@
+<figure class="lo-figure lo-chart" id="chart-gap">
+    <svg aria-labelledby="gap-t" class="lo-chart__svg" role="img" viewBox="0 0 760 286"><title id="gap-t">Mean gap to
+        the exact optimum on 160 instances of eight customers</title>
+        <line class="lo-chart__zero" x1="252.0" x2="252.0" y1="12" y2="246"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="252.0" y="264">0.0 %</text>
+        <line class="lo-chart__grid" x1="361.5" x2="361.5" y1="12" y2="246"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="361.5" y="264">0.3 %</text>
+        <line class="lo-chart__grid" x1="471.0" x2="471.0" y1="12" y2="246"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="471.0" y="264">0.6 %</text>
+        <line class="lo-chart__grid" x1="580.5" x2="580.5" y1="12" y2="246"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="580.5" y="264">0.9 %</text>
+        <line class="lo-chart__grid" x1="690.0" x2="690.0" y1="12" y2="246"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="690.0" y="264">1.2 %</text>
+        <text class="lo-chart__label" text-anchor="end" x="238" y="40">Clarke-Wright alone</text>
+        <g class="lo-chart__mark"><title>Clarke-Wright alone: 0.93 % above the optimum on average, at most 14.21
+            %</title>
+            <rect class="lo-chart__hit" height="26" width="438" x="252" y="23"/>
+            <path class="lo-chart__bar" d="M252 27H587.0a4 4 0 0 1 4 4V41a4 4 0 0 1-4 4H252Z"/>
+        </g>
+        <text class="lo-chart__value" x="599.0" y="40">0.93 %</text>
+        <text class="lo-chart__label" text-anchor="end" x="238" y="78">Clarke-Wright, 2-opt</text>
+        <g class="lo-chart__mark"><title>Clarke-Wright, 2-opt: 0.90 % above the optimum on average, at most 14.21
+            %</title>
+            <rect class="lo-chart__hit" height="26" width="438" x="252" y="61"/>
+            <path class="lo-chart__bar" d="M252 65H577.9a4 4 0 0 1 4 4V79a4 4 0 0 1-4 4H252Z"/>
+        </g>
+        <text class="lo-chart__value" x="589.9" y="78">0.90 %</text>
+        <text class="lo-chart__label" text-anchor="end" x="238" y="116">Clarke-Wright, 2-opt, Or-opt</text>
+        <g class="lo-chart__mark"><title>Clarke-Wright, 2-opt, Or-opt: 0.90 % above the optimum on average, at most
+            14.21 %</title>
+            <rect class="lo-chart__hit" height="26" width="438" x="252" y="99"/>
+            <path class="lo-chart__bar" d="M252 103H577.4a4 4 0 0 1 4 4V117a4 4 0 0 1-4 4H252Z"/>
+        </g>
+        <text class="lo-chart__value" x="589.4" y="116">0.90 %</text>
+        <text class="lo-chart__label" text-anchor="end" x="238" y="154">Default pipeline</text>
+        <g class="lo-chart__mark"><title>Default pipeline: 0.29 % above the optimum on average, at most 6.45 %</title>
+            <rect class="lo-chart__hit" height="26" width="438" x="252" y="137"/>
+            <path class="lo-chart__bar" d="M252 141H354.8a4 4 0 0 1 4 4V155a4 4 0 0 1-4 4H252Z"/>
+        </g>
+        <text class="lo-chart__value" x="366.8" y="154">0.29 %</text>
+        <text class="lo-chart__label" text-anchor="end" x="238" y="192">Pipeline with every opt-in switch</text>
+        <g class="lo-chart__mark"><title>Pipeline with every opt-in switch: 0.28 % above the optimum on average, at most
+            6.45 %</title>
+            <rect class="lo-chart__hit" height="26" width="438" x="252" y="175"/>
+            <path class="lo-chart__bar" d="M252 179H350.7a4 4 0 0 1 4 4V193a4 4 0 0 1-4 4H252Z"/>
+        </g>
+        <text class="lo-chart__value" x="362.7" y="192">0.28 %</text>
+        <text class="lo-chart__label" text-anchor="end" x="238" y="230">Pipeline, then ALNS</text>
+        <g class="lo-chart__mark"><title>Pipeline, then ALNS: 0.06 % above the optimum on average, at most 6.28
+            %</title>
+            <rect class="lo-chart__hit" height="26" width="438" x="252" y="213"/>
+            <path class="lo-chart__bar" d="M252 217H269.9a4 4 0 0 1 4 4V231a4 4 0 0 1-4 4H252Z"/>
+        </g>
+        <text class="lo-chart__value" x="281.9" y="230">0.06 %</text>
+    </svg>
+    <figcaption>Mean gap to the exact optimum (brute force) over 160 instances of eight customers: twenty seeds of each
+        of the eight families. Shorter is better.
+    </figcaption>
+    <details class="lo-chart__data">
+        <summary>Show the data as a table</summary>
+        <table>
+            <thead>
+            <tr>
+                <th>Configuration</th>
+                <th>Mean gap</th>
+                <th>Worst gap</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr>
+                <td>Clarke-Wright alone</td>
+                <td>0.93 %</td>
+                <td>14.21 %</td>
+            </tr>
+            <tr>
+                <td>Clarke-Wright, 2-opt</td>
+                <td>0.90 %</td>
+                <td>14.21 %</td>
+            </tr>
+            <tr>
+                <td>Clarke-Wright, 2-opt, Or-opt</td>
+                <td>0.90 %</td>
+                <td>14.21 %</td>
+            </tr>
+            <tr>
+                <td>Default pipeline</td>
+                <td>0.29 %</td>
+                <td>6.45 %</td>
+            </tr>
+            <tr>
+                <td>Pipeline with every opt-in switch</td>
+                <td>0.28 %</td>
+                <td>6.45 %</td>
+            </tr>
+            <tr>
+                <td>Pipeline, then ALNS</td>
+                <td>0.06 %</td>
+                <td>6.28 %</td>
+            </tr>
+            </tbody>
+        </table>
+    </details>
+</figure>

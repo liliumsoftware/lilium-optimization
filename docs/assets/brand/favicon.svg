@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="lilium-optimization">
+    <style>.t{fill:#f3f5f2}@media (prefers-color-scheme:dark){.t{fill:#1b2c33}.d{fill:#e3ece8}.s{stroke:#1b2c33}}
+    </style>
+    <rect class="t" width="48" height="48" rx="11"/>
+    <g transform="translate(4.3 4.6) scale(0.82)">
+        <path d="M24.00 26.00C9.50 20.00 12.00 5.00 24.00 4.40C36.00 5.00 38.50 20.00 24.00 26.00Z" fill="none"
+              stroke="#3067ed" stroke-width="3.4" stroke-linejoin="round"/>
+        <circle cx="24.00" cy="4.40" r="3.6" fill="#3067ed" stroke="#f3f5f2" stroke-width="1.4" class="s"/>
+        <path d="M24.00 26.00C36.45 16.44 48.19 26.11 42.71 36.80C36.19 46.89 21.95 41.56 24.00 26.00Z" fill="none"
+              stroke="#e47536" stroke-width="3.4" stroke-linejoin="round"/>
+        <circle cx="42.71" cy="36.80" r="3.6" fill="#e47536" stroke="#f3f5f2" stroke-width="1.4" class="s"/>
+        <path d="M24.00 26.00C26.05 41.56 11.81 46.89 5.29 36.80C-0.19 26.11 11.55 16.44 24.00 26.00Z" fill="none"
+              stroke="#079e95" stroke-width="3.4" stroke-linejoin="round"/>
+        <circle cx="5.29" cy="36.80" r="3.6" fill="#079e95" stroke="#f3f5f2" stroke-width="1.4" class="s"/>
+        <rect x="20.4" y="22.4" width="7.2" height="7.2" rx="2" fill="#1e333d" class="d"/>
+    </g>
+</svg>

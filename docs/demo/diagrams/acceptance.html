@@ -1,0 +1,56 @@
+<figure class="lo-figure lo-diagram">
+    <svg aria-labelledby="dg-acceptance-title dg-acceptance-desc" class="lo-dg" role="img" viewBox="0 0 760 214"><title
+            id="dg-acceptance-title">How a move is accepted</title>
+        <desc id="dg-acceptance-desc">A move is built on copies of the plans. It is discarded unless it is cheaper, the
+            fleet can still be assigned, and your route rule accepts every route it changed. An accepted move replaces
+            elements of your plan list.
+        </desc>
+        <defs>
+            <marker id="dg-acceptance-arrow" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="9"
+                    refY="5"
+                    viewBox="0 0 10 10">
+                <path class="lo-dg-head" d="M0 0L10 5L0 10z"/>
+            </marker>
+        </defs>
+        <rect class="lo-dg-box" height="64" rx="10" width="110" x="20" y="30"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="middle" x="75" y="60">Copy</text>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="middle" x="75" y="79">the plans</text>
+        <path class="lo-dg-line" d="M132 62L140 62" marker-end="url(#dg-acceptance-arrow)"/>
+        <rect class="lo-dg-box" height="64" rx="10" width="110" x="142" y="30"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="middle" x="197" y="60">Build</text>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="middle" x="197" y="79">a candidate move</text>
+        <path class="lo-dg-line" d="M254 62L262 62" marker-end="url(#dg-acceptance-arrow)"/>
+        <rect class="lo-dg-box" height="64" rx="10" width="110" x="264" y="30"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v1)" width="110" x="264" y="30"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="middle" x="319" y="60">Cheaper?</text>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="middle" x="319" y="79">cost comparison</text>
+        <path class="lo-dg-line" d="M376 62L384 62" marker-end="url(#dg-acceptance-arrow)"/>
+        <path class="lo-dg-line" d="M319 96L319 142" marker-end="url(#dg-acceptance-arrow)" stroke-dasharray="4 4"/>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="start" x="325" y="124">no</text>
+        <rect class="lo-dg-box" height="64" rx="10" width="110" x="386" y="30"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v2)" width="110" x="386" y="30"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="middle" x="441" y="60">Vehicles?</text>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="middle" x="441" y="79">assignment</text>
+        <path class="lo-dg-line" d="M498 62L506 62" marker-end="url(#dg-acceptance-arrow)"/>
+        <path class="lo-dg-line" d="M441 96L441 142" marker-end="url(#dg-acceptance-arrow)" stroke-dasharray="4 4"/>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="start" x="447" y="124">no</text>
+        <rect class="lo-dg-box" height="64" rx="10" width="110" x="508" y="30"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v3)" width="110" x="508" y="30"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="middle" x="563" y="60">Route rule?</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="11.0" text-anchor="middle" x="563" y="79">isRouteFeasible</text>
+        <path class="lo-dg-line" d="M620 62L628 62" marker-end="url(#dg-acceptance-arrow)"/>
+        <path class="lo-dg-line" d="M563 96L563 142" marker-end="url(#dg-acceptance-arrow)" stroke-dasharray="4 4"/>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="start" x="569" y="124">no</text>
+        <rect class="lo-dg-wash" height="64" rx="10" width="110" x="630" y="30"/>
+        <rect height="4" rx="2" style="fill:var(--lo-brand)" width="110" x="630" y="30"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="middle" x="685" y="60">Accept</text>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="middle" x="685" y="79">replace in list</text>
+        <rect class="lo-dg-box" height="34" rx="8" stroke-dasharray="5 4" width="354" x="264" y="148"/>
+        <text class="lo-dg-muted" font-size="13.2" text-anchor="middle" x="441" y="170">discard the candidate, try the
+            next move
+        </text>
+    </svg>
+    <figcaption>Cheap tests first: your route rule is only asked about cheaper candidates that found vehicles, and only
+        for the routes they changed.
+    </figcaption>
+</figure>
