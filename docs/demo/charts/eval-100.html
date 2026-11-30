@@ -1,0 +1,280 @@
+<figure class="lo-figure lo-chart" id="chart-eval-100">
+    <svg aria-labelledby="eval-100-t" class="lo-chart__svg" role="img" viewBox="0 0 760 432"><title id="eval-100-t">Cost
+        difference to the default pipeline at 100 customers, per instance family</title>
+        <line class="lo-chart__grid" x1="132.0" x2="132.0" y1="84" y2="380"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="132.0" y="398">-6 %</text>
+        <line class="lo-chart__grid" x1="252.8" x2="252.8" y1="84" y2="380"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="252.8" y="398">-3 %</text>
+        <line class="lo-chart__zero" x1="373.6" x2="373.6" y1="84" y2="380"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="373.6" y="398">0</text>
+        <line class="lo-chart__grid" x1="494.4" x2="494.4" y1="84" y2="380"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="494.4" y="398">+3 %</text>
+        <line class="lo-chart__grid" x1="615.2" x2="615.2" y1="84" y2="380"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="615.2" y="398">+6 %</text>
+        <line class="lo-chart__grid" x1="736.0" x2="736.0" y1="84" y2="380"/>
+        <text class="lo-chart__tick" text-anchor="middle" x="736.0" y="398">+9 %</text>
+        <text class="lo-chart__note" text-anchor="middle" x="373.6" y="78">default pipeline</text>
+        <text class="lo-chart__axis" x="132" y="422">← cheaper than the default pipeline</text>
+        <text class="lo-chart__axis" text-anchor="end" x="736" y="422">more expensive →</text>
+        <circle class="lo-chart__dot" cx="138" cy="14" r="6" style="fill:var(--lo-c1)"/>
+        <text class="lo-chart__legend" x="150" y="19">Clarke-Wright alone</text>
+        <circle class="lo-chart__dot" cx="438" cy="14" r="6" style="fill:var(--lo-c2)"/>
+        <text class="lo-chart__legend" x="450" y="19">Clarke-Wright, 2-opt, Or-opt</text>
+        <circle class="lo-chart__dot" cx="138" cy="38" r="6" style="fill:var(--lo-c3)"/>
+        <text class="lo-chart__legend" x="150" y="43">Pipeline with every opt-in switch</text>
+        <circle class="lo-chart__dot" cx="438" cy="38" r="6" style="fill:var(--lo-c4)"/>
+        <text class="lo-chart__legend" x="450" y="43">Pipeline, then ALNS</text>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="114">uniform</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="110" y2="110"/>
+        <g class="lo-chart__mark"><title>uniform, Clarke-Wright alone: +3.57 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="517.4" cy="110" r="11"/>
+            <circle class="lo-chart__dot" cx="517.4" cy="110" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>uniform, Clarke-Wright, 2-opt, Or-opt: +0.84 % against the default pipeline
+            (wins/ties/losses 1/0/2, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="407.4" cy="110" r="11"/>
+            <circle class="lo-chart__dot" cx="407.4" cy="110" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>uniform, Pipeline with every opt-in switch: +0.08 % against the default
+            pipeline (wins/ties/losses 1/0/2, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="376.8" cy="110" r="11"/>
+            <circle class="lo-chart__dot" cx="376.8" cy="110" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>uniform, Pipeline, then ALNS: -5.66 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="145.7" cy="110" r="11"/>
+            <circle class="lo-chart__dot" cx="145.7" cy="110" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="150">clustered</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="146" y2="146"/>
+        <g class="lo-chart__mark"><title>clustered, Clarke-Wright alone: +1.07 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="416.7" cy="146" r="11"/>
+            <circle class="lo-chart__dot" cx="416.7" cy="146" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>clustered, Clarke-Wright, 2-opt, Or-opt: +0.23 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="382.9" cy="146" r="11"/>
+            <circle class="lo-chart__dot" cx="382.9" cy="146" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>clustered, Pipeline with every opt-in switch: -0.24 % against the default
+            pipeline (wins/ties/losses 2/0/1, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="363.9" cy="146" r="11"/>
+            <circle class="lo-chart__dot" cx="363.9" cy="146" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>clustered, Pipeline, then ALNS: -1.89 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="297.5" cy="146" r="11"/>
+            <circle class="lo-chart__dot" cx="297.5" cy="146" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="186">geographical</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="182" y2="182"/>
+        <g class="lo-chart__mark"><title>geographical, Clarke-Wright alone: +1.56 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="436.4" cy="182" r="11"/>
+            <circle class="lo-chart__dot" cx="436.4" cy="182" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>geographical, Clarke-Wright, 2-opt, Or-opt: +0.13 % against the default
+            pipeline (wins/ties/losses 1/0/2, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="378.8" cy="182" r="11"/>
+            <circle class="lo-chart__dot" cx="378.8" cy="182" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>geographical, Pipeline with every opt-in switch: -0.27 % against the default
+            pipeline (wins/ties/losses 2/1/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="362.7" cy="182" r="11"/>
+            <circle class="lo-chart__dot" cx="362.7" cy="182" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>geographical, Pipeline, then ALNS: -1.20 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="325.3" cy="182" r="11"/>
+            <circle class="lo-chart__dot" cx="325.3" cy="182" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="222">asymmetric</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="218" y2="218"/>
+        <g class="lo-chart__mark"><title>asymmetric, Clarke-Wright alone: +5.25 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="585.0" cy="218" r="11"/>
+            <circle class="lo-chart__dot" cx="585.0" cy="218" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>asymmetric, Clarke-Wright, 2-opt, Or-opt: +1.53 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="435.2" cy="218" r="11"/>
+            <circle class="lo-chart__dot" cx="435.2" cy="218" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>asymmetric, Pipeline with every opt-in switch: -0.45 % against the default
+            pipeline (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="355.5" cy="218" r="11"/>
+            <circle class="lo-chart__dot" cx="355.5" cy="218" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>asymmetric, Pipeline, then ALNS: -2.78 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="261.7" cy="218" r="11"/>
+            <circle class="lo-chart__dot" cx="261.7" cy="218" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="258">tight</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="254" y2="254"/>
+        <g class="lo-chart__mark"><title>tight, Clarke-Wright alone: +8.86 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="730.4" cy="254" r="11"/>
+            <circle class="lo-chart__dot" cx="730.4" cy="254" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>tight, Clarke-Wright, 2-opt, Or-opt: +1.65 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="440.0" cy="254" r="11"/>
+            <circle class="lo-chart__dot" cx="440.0" cy="254" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>tight, Pipeline with every opt-in switch: -0.05 % against the default pipeline
+            (wins/ties/losses 2/0/1, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="371.6" cy="254" r="11"/>
+            <circle class="lo-chart__dot" cx="371.6" cy="254" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>tight, Pipeline, then ALNS: -3.41 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="236.3" cy="254" r="11"/>
+            <circle class="lo-chart__dot" cx="236.3" cy="254" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="294">spare</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="290" y2="290"/>
+        <g class="lo-chart__mark"><title>spare, Clarke-Wright alone: +1.31 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="426.3" cy="290" r="11"/>
+            <circle class="lo-chart__dot" cx="426.3" cy="290" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>spare, Clarke-Wright, 2-opt, Or-opt: -1.30 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="321.3" cy="290" r="11"/>
+            <circle class="lo-chart__dot" cx="321.3" cy="290" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>spare, Pipeline with every opt-in switch: -2.44 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="275.3" cy="290" r="11"/>
+            <circle class="lo-chart__dot" cx="275.3" cy="290" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>spare, Pipeline, then ALNS: -4.64 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="186.8" cy="290" r="11"/>
+            <circle class="lo-chart__dot" cx="186.8" cy="290" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="330">mixed</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="326" y2="326"/>
+        <g class="lo-chart__mark"><title>mixed, Clarke-Wright alone: +3.53 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="515.7" cy="326" r="11"/>
+            <circle class="lo-chart__dot" cx="515.7" cy="326" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>mixed, Clarke-Wright, 2-opt, Or-opt: -0.07 % against the default pipeline
+            (wins/ties/losses 2/0/1, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="370.8" cy="326" r="11"/>
+            <circle class="lo-chart__dot" cx="370.8" cy="326" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>mixed, Pipeline with every opt-in switch: -1.43 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="316.0" cy="326" r="11"/>
+            <circle class="lo-chart__dot" cx="316.0" cy="326" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>mixed, Pipeline, then ALNS: -3.61 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="228.2" cy="326" r="11"/>
+            <circle class="lo-chart__dot" cx="228.2" cy="326" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+        <text class="lo-chart__label" text-anchor="end" x="118" y="366">demand</text>
+        <line class="lo-chart__row" x1="132" x2="736" y1="362" y2="362"/>
+        <g class="lo-chart__mark"><title>demand, Clarke-Wright alone: +1.94 % against the default pipeline
+            (wins/ties/losses 0/0/3, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="451.7" cy="362" r="11"/>
+            <circle class="lo-chart__dot" cx="451.7" cy="362" r="5.5" style="fill:var(--lo-c1)"/>
+        </g>
+        <g class="lo-chart__mark"><title>demand, Clarke-Wright, 2-opt, Or-opt: +0.75 % against the default pipeline
+            (wins/ties/losses 1/0/2, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="403.8" cy="362" r="11"/>
+            <circle class="lo-chart__dot" cx="403.8" cy="362" r="5.5" style="fill:var(--lo-c2)"/>
+        </g>
+        <g class="lo-chart__mark"><title>demand, Pipeline with every opt-in switch: -0.28 % against the default pipeline
+            (wins/ties/losses 2/0/1, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="362.3" cy="362" r="11"/>
+            <circle class="lo-chart__dot" cx="362.3" cy="362" r="5.5" style="fill:var(--lo-c3)"/>
+        </g>
+        <g class="lo-chart__mark"><title>demand, Pipeline, then ALNS: -3.57 % against the default pipeline
+            (wins/ties/losses 3/0/0, 3 instances)</title>
+            <circle class="lo-chart__hit" cx="229.8" cy="362" r="11"/>
+            <circle class="lo-chart__dot" cx="229.8" cy="362" r="5.5" style="fill:var(--lo-c4)"/>
+        </g>
+    </svg>
+    <figcaption>Mean paired cost difference to the default pipeline (Clarke-Wright with 2-opt, exchange, relocate,
+        destroy-and-repair, merge) on 100-customer instances, three seeds per family. Left is cheaper. Costs are
+        recomputed by an independent oracle; no run violated a constraint.
+    </figcaption>
+    <details class="lo-chart__data">
+        <summary>Show the data as a table</summary>
+        <table>
+            <thead>
+            <tr>
+                <th>Family</th>
+                <th>Clarke-Wright alone</th>
+                <th>Clarke-Wright, 2-opt, Or-opt</th>
+                <th>Pipeline with every opt-in switch</th>
+                <th>Pipeline, then ALNS</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr>
+                <td>uniform</td>
+                <td>+3.57 %</td>
+                <td>+0.84 %</td>
+                <td>+0.08 %</td>
+                <td>-5.66 %</td>
+            </tr>
+            <tr>
+                <td>clustered</td>
+                <td>+1.07 %</td>
+                <td>+0.23 %</td>
+                <td>-0.24 %</td>
+                <td>-1.89 %</td>
+            </tr>
+            <tr>
+                <td>geographical</td>
+                <td>+1.56 %</td>
+                <td>+0.13 %</td>
+                <td>-0.27 %</td>
+                <td>-1.20 %</td>
+            </tr>
+            <tr>
+                <td>asymmetric</td>
+                <td>+5.25 %</td>
+                <td>+1.53 %</td>
+                <td>-0.45 %</td>
+                <td>-2.78 %</td>
+            </tr>
+            <tr>
+                <td>tight</td>
+                <td>+8.86 %</td>
+                <td>+1.65 %</td>
+                <td>-0.05 %</td>
+                <td>-3.41 %</td>
+            </tr>
+            <tr>
+                <td>spare</td>
+                <td>+1.31 %</td>
+                <td>-1.30 %</td>
+                <td>-2.44 %</td>
+                <td>-4.64 %</td>
+            </tr>
+            <tr>
+                <td>mixed</td>
+                <td>+3.53 %</td>
+                <td>-0.07 %</td>
+                <td>-1.43 %</td>
+                <td>-3.61 %</td>
+            </tr>
+            <tr>
+                <td>demand</td>
+                <td>+1.94 %</td>
+                <td>+0.75 %</td>
+                <td>-0.28 %</td>
+                <td>-3.57 %</td>
+            </tr>
+            </tbody>
+        </table>
+    </details>
+</figure>

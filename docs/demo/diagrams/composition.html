@@ -1,0 +1,63 @@
+<figure class="lo-figure lo-diagram">
+    <svg aria-labelledby="dg-composition-title dg-composition-desc" class="lo-dg" role="img" viewBox="0 0 760 262">
+        <title id="dg-composition-title">How an inter-route algorithm is composed</title>
+        <desc id="dg-composition-desc">An inter-route algorithm such as exchange is built from four collaborators: the
+            cost model prices every candidate, the resource assignment finds vehicles for it, a local search tidies
+            every route a move changes, and an insertion algorithm repairs. It turns a plan list into a plan list that
+            is never more expensive.
+        </desc>
+        <defs>
+            <marker id="dg-composition-arrow" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="9"
+                    refY="5"
+                    viewBox="0 0 10 10">
+                <path class="lo-dg-head" d="M0 0L10 5L0 10z"/>
+            </marker>
+        </defs>
+        <rect class="lo-dg-box" height="50" rx="10" width="250" x="20" y="14"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v1)" width="250" x="20" y="14"/>
+        <text class="lo-dg-mono" font-size="13.8" font-weight="700" text-anchor="start" x="32" y="38">
+            PathCostCalculation
+        </text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="start" x="32" y="55">prices every candidate</text>
+        <path class="lo-dg-line lo-dg-join" d="M270 39L300 39L300 131L318 131" style=""/>
+        <rect class="lo-dg-box" height="50" rx="10" width="250" x="20" y="74"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v2)" width="250" x="20" y="74"/>
+        <text class="lo-dg-mono" font-size="13.8" font-weight="700" text-anchor="start" x="32" y="98">
+            TrackableAssignment
+        </text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="start" x="32" y="115">finds vehicles for it</text>
+        <path class="lo-dg-line lo-dg-join" d="M270 99L300 99L300 131L318 131" style=""/>
+        <rect class="lo-dg-box" height="50" rx="10" width="250" x="20" y="134"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v3)" width="250" x="20" y="134"/>
+        <text class="lo-dg-mono" font-size="13.8" font-weight="700" text-anchor="start" x="32" y="158">
+            LocalSearchAlgorithm
+        </text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="start" x="32" y="175">tidies the changed routes</text>
+        <path class="lo-dg-line lo-dg-join" d="M270 159L300 159L300 131L318 131" style=""/>
+        <rect class="lo-dg-box" height="50" rx="10" width="250" x="20" y="194"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v4)" width="250" x="20" y="194"/>
+        <text class="lo-dg-mono" font-size="13.8" font-weight="700" text-anchor="start" x="32" y="218">
+            AbstractInsertionAlgorithm
+        </text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="start" x="32" y="235">repairs by insertion</text>
+        <path class="lo-dg-line lo-dg-join" d="M270 219L300 219L300 131L318 131" style=""/>
+        <circle class="lo-dg-dot" cx="300" cy="131" r="3.5"/>
+        <path class="lo-dg-line" d="M304 131L334 131" marker-end="url(#dg-composition-arrow)"/>
+        <rect class="lo-dg-wash" height="110" rx="10" width="180" x="342" y="76"/>
+        <text class="" font-size="18.4" font-weight="800" text-anchor="middle" x="432" y="120">Exchange</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="432" y="141">or any inter-route</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="432" y="157">algorithm</text>
+        <path class="lo-dg-line" d="M530 131L570 131" marker-end="url(#dg-composition-arrow)"/>
+        <rect class="lo-dg-box" height="70" rx="10" width="162" x="578" y="96"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="590" y="122">Plans</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="start" x="590" y="141">never more expensive</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="start" x="590" y="156">than the input</text>
+        <text class="lo-dg-mono lo-dg-muted" font-size="13.8" text-anchor="middle" x="432" y="214">apply(plans)</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="432" y="232">replaces list elements, never
+            your plan objects
+        </text>
+    </svg>
+    <figcaption>Exchange, relocate, destroy-and-repair, merge, 2-opt* and ALNS are assembled from the same parts;
+        Clarke-Wright takes the local search.
+    </figcaption>
+</figure>

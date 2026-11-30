@@ -1,0 +1,75 @@
+<figure class="lo-figure lo-diagram">
+    <svg aria-labelledby="dg-domain-title dg-domain-desc" class="lo-dg" role="img" viewBox="0 0 760 286"><title
+            id="dg-domain-title">What you write and what the library supplies</title>
+        <desc id="dg-domain-desc">Six classes you write: Stop implements Nodeable, Route implements Planable, Vehicle
+            implements Trackable, Costs extends PathCostCalculation, Fleet extends TrackableAssignment, Rules implements
+            FeasibilityChecker; plus algorithm subclasses with a few hooks each. The library supplies the search loops,
+            moves on deep copies, acceptance by cost, the cost matrix with neighbour ranking, vehicle bookkeeping and
+            repair, cancellation, interruption and determinism.
+        </desc>
+        <defs>
+            <marker id="dg-domain-arrow" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="9" refY="5"
+                    viewBox="0 0 10 10">
+                <path class="lo-dg-head" d="M0 0L10 5L0 10z"/>
+            </marker>
+        </defs>
+        <text class="lo-dg-muted" font-size="13.8" font-weight="700" text-anchor="start" x="20" y="22">You write</text>
+        <rect class="lo-dg-box" height="62" rx="10" width="166" x="20" y="36"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v1)" width="166" x="20" y="36"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="30" y="62">Stop</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="30" y="82">Nodeable</text>
+        <rect class="lo-dg-box" height="62" rx="10" width="166" x="194" y="36"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v2)" width="166" x="194" y="36"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="204" y="62">Route</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="204" y="82">Planable</text>
+        <rect class="lo-dg-box" height="62" rx="10" width="166" x="368" y="36"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v3)" width="166" x="368" y="36"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="378" y="62">Vehicle</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="378" y="82">Trackable</text>
+        <rect class="lo-dg-box" height="62" rx="10" width="166" x="20" y="110"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v4)" width="166" x="20" y="110"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="30" y="136">Costs</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="30" y="156">PathCostCalculation
+        </text>
+        <rect class="lo-dg-box" height="62" rx="10" width="166" x="194" y="110"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v5)" width="166" x="194" y="110"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="204" y="136">Fleet</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="204" y="156">TrackableAssignment
+        </text>
+        <rect class="lo-dg-box" height="62" rx="10" width="166" x="368" y="110"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v6)" width="166" x="368" y="110"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="378" y="136">Rules</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="378" y="156">FeasibilityChecker
+        </text>
+        <rect class="lo-dg-box" height="82" rx="10" width="514" x="20" y="184"/>
+        <rect height="4" rx="2" style="fill:var(--lo-brand)" width="514" x="20" y="184"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="32" y="210">Algorithm subclasses</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="32" y="230">a few hooks each:
+            getInitialPlans, getNewPlan,
+        </text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="32" y="248">twoOptSwap,
+            createInsertionCandidate, …
+        </text>
+        <path class="lo-dg-line" d="M540 150L556 150" marker-end="url(#dg-domain-arrow)"/>
+        <rect class="lo-dg-wash" height="230" rx="10" width="178" x="562" y="36"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="574" y="62">The library supplies</text>
+        <circle class="lo-dg-dot" cx="579" cy="86" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="90">Search loops</text>
+        <circle class="lo-dg-dot" cx="579" cy="108" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="112">Moves on deep copies</text>
+        <circle class="lo-dg-dot" cx="579" cy="130" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="134">Acceptance by cost</text>
+        <circle class="lo-dg-dot" cx="579" cy="152" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="156">The cost matrix</text>
+        <circle class="lo-dg-dot" cx="579" cy="174" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="178">Neighbour ranking</text>
+        <circle class="lo-dg-dot" cx="579" cy="196" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="200">Vehicle bookkeeping</text>
+        <circle class="lo-dg-dot" cx="579" cy="218" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="222">Cancel and interrupt</text>
+        <circle class="lo-dg-dot" cx="579" cy="240" r="3"/>
+        <text class="" font-size="13.2" text-anchor="start" x="589" y="244">Determinism</text>
+    </svg>
+    <figcaption>Your classes describe the domain and answer a few questions; the templates run the search on them.
+    </figcaption>
+</figure>
