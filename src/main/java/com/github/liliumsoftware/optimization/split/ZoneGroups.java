@@ -139,7 +139,9 @@ public final class ZoneGroups {
      * @since 3.2.0
      */
     // The futures of the group tasks are not kept: a task reports its outcome and its end itself (see runGroup).
-    @SuppressWarnings("FutureReturnValueIgnored")
+    // runGroup catches RuntimeException and Error on purpose: whatever a group throws is held until every group has
+    // ended, then rethrown.
+    @SuppressWarnings({"FutureReturnValueIgnored", "PMD.AvoidCatchingGenericException"})
     public static <P extends Planable<P, N, ?>, N extends Nodeable<N>> List<P> apply(
             PathCostCalculation<P, N, ?> costCalculation, TrackableAssignment<P, ?> trackableAssignment,
             int maxSplitCount, List<P> plans, BiFunction<List<P>, List<P>, List<P>> optimizer, Runnable onCancel) {

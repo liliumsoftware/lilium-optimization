@@ -10,20 +10,125 @@
          classes; these are algorithm templates and value objects that hold no secret and guard no resource. -->
     <Match>
         <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+        <Or>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.BaseAlgorithmRunner"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.assignment.TrackableAssignment"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.calculation.PathCostCalculation"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.AbstractClarkeWrightAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.localsearch.AbstractOrOptAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.metaheuristic.AbstractAlnsAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.optimization.AbstractTwoOptStarAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.routing.LngLatAlt"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.routing.RoutingProvider"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.split.ZoneSplitAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+        </Or>
     </Match>
-
-    <!-- The templates keep the collaborators they are given (cost model, assignment, local search) and the value
-         objects keep the caller's plans and nodes by reference; sharing them is the documented contract (README,
-         "Contracts every caller must respect"), and copying would break the identity the search relies on. -->
+    <!-- These members intentionally share the caller’s collaborator or domain object. -->
     <Match>
-        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+        <Or>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanList"/>
+                <Method name="plans"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanMerger"/>
+                <Method name="plans"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.packing.Position"/>
+                <Method name="bin"/>
+                <Field name="bin"/>
+            </And>
+        </Or>
     </Match>
-
-    <!-- ZoneGroups holds the exception of a failed group until every group has ended and then rethrows that same
-         object, whatever its type; it does not throw a RuntimeException of its own. -->
+    <!-- These members intentionally share the caller’s collaborator or domain object. -->
     <Match>
-        <Class name="com.github.liliumsoftware.optimization.split.ZoneGroups"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Or>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.balance.AbstractCapacityBalanceAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="insertionAlgorithm"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.balance.AbstractNodeBalanceAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="insertionAlgorithm"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.AbstractPartialClarkeWrightAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="assignment"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanList"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanMerger"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.merge.AbstractDoubleUnMergeAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="trackableAssignment"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.merge.AbstractSingleUnMergeAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="trackableAssignment"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.packing.Position"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="bin"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.routing.Point"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="coordinates"/>
+            </And>
+        </Or>
+    </Match>
+    <!-- Group failures are rethrown after all running groups finish. -->
+    <Match>
         <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
+        <Class name="com.github.liliumsoftware.optimization.split.ZoneGroups"/>
+        <Method name="apply"/>
     </Match>
-
 </FindBugsFilter>
