@@ -35,7 +35,7 @@ if [[ $version == *-SNAPSHOT ]]; then
     tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
     version=${tag#v}
 fi
-export LO_RELEASE=${version:-3.1.0}
+export LO_RELEASE=${version:-3.2.0}
 echo "Website for release ${LO_RELEASE}"
 
 "$zensical" build --strict --clean

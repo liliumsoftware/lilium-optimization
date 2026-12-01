@@ -130,7 +130,7 @@ The artifact is **not published to Maven Central** at this time. Build and insta
 <dependency>
     <groupId>com.github.liliumsoftware</groupId>
     <artifactId>lilium-optimization</artifactId>
-    <version>3.1.0</version>
+    <version>3.2.0</version>
 </dependency>
 ```
 
@@ -619,8 +619,8 @@ credentials) that this project does not ship.
 <!-- --8<-- [start:versioning] -->
 
 Semantic Versioning (`MAJOR.MINOR.PATCH`): a new backward-compatible capability bumps MINOR, a backward-compatible fix
-bumps PATCH, a breaking public API change bumps MAJOR. Tags are `vX.Y.Z`. The latest release is `3.1.0`; development
-continues on `develop` as `3.2.0-SNAPSHOT` (new protected hooks and public methods).
+bumps PATCH, a breaking public API change bumps MAJOR. Tags are `vX.Y.Z`. The latest release is `3.2.0`; development
+continues on `develop` as `3.2.1-SNAPSHOT`.
 <!-- --8<-- [end:versioning] -->
 
 ## Thread-safety
