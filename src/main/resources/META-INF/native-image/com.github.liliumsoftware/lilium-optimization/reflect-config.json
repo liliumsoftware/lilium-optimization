@@ -1,0 +1,88 @@
+[
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.GeoJsonObject",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.Geometry",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.Point",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.MultiPoint",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.LineString",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.Crs",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.CrsType",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.LngLatAlt",
+    "allDeclaredConstructors": true,
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.LngLatAltSerializer",
+    "allDeclaredConstructors": true
+  },
+  {
+    "condition": {
+      "typeReachable": "tools.jackson.databind.ObjectMapper"
+    },
+    "name": "com.github.liliumsoftware.optimization.routing.LngLatAltDeserializer",
+    "allDeclaredConstructors": true
+  }
+]

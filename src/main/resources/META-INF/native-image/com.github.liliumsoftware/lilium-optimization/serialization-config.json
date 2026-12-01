@@ -1,0 +1,72 @@
+{
+  "types": [
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.GeoJsonObject"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.Geometry"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.Point"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.MultiPoint"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.LineString"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.Crs"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.CrsType"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "com.github.liliumsoftware.optimization.routing.LngLatAlt"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "java.util.ArrayList"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "java.util.HashMap"
+    },
+    {
+      "condition": {
+        "typeReachable": "java.io.ObjectStreamClass"
+      },
+      "name": "[D"
+    }
+  ],
+  "lambdaCapturingTypes": [],
+  "proxies": []
+}
