@@ -79,7 +79,7 @@ extra_javascript:
 extra:
   generator: false
   # The release shown in dependency snippets; docs/build-site.sh sets it from the POM or the latest tag.
-  release: !ENV [ LO_RELEASE, "3.1.0" ]
+  release: !ENV [ LO_RELEASE, "3.2.0" ]
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/liliumsoftware/lilium-optimization
