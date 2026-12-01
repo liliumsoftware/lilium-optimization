@@ -1,0 +1,167 @@
+{
+  "reflection": [
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.GeoJsonObject",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.Geometry",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.Point",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.MultiPoint",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.LineString",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.Crs",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.CrsType",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.LngLatAlt",
+      "allDeclaredConstructors": true,
+      "allDeclaredMethods": true,
+      "allDeclaredFields": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.LngLatAltSerializer",
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": {
+        "typeReached": "tools.jackson.databind.ObjectMapper"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.LngLatAltDeserializer",
+      "allDeclaredConstructors": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.GeoJsonObject",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.Geometry",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.Point",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.MultiPoint",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.LineString",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.Crs",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.CrsType",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "com.github.liliumsoftware.optimization.routing.LngLatAlt",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "java.util.ArrayList",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "java.util.HashMap",
+      "serializable": true
+    },
+    {
+      "condition": {
+        "typeReached": "java.io.ObjectStreamClass"
+      },
+      "type": "double[]",
+      "serializable": true
+    }
+  ]
+}

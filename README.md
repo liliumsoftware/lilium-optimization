@@ -432,6 +432,7 @@ restart after each accepted move and run to a local fixed point, so total time d
 ./mvnw verify -Panalysis         # + SpotBugs, PMD and copy-paste detection; any finding fails the build
 ./mvnw clean test-compile -Perrorprone      # compile main and test sources with Error Prone
 ./mvnw test -Pmutation           # + PIT mutation testing, report under target/pit-reports (takes several minutes)
+./mvnw test -Pnative             # + the whole test suite as a GraalVM native image (needs native-image, ~5 minutes)
 ./mvnw verify -Papi-compat -DskipTests      # Revapi: public API against the last release (see below)
 ./mvnw verify -Pdependency-check -DskipTests  # OWASP Dependency-Check (needs NVD_API_KEY in the environment)
 ./mvnw -DskipTests package      # JAR, sources and Javadoc; API docs under target/reports/apidocs
@@ -462,6 +463,7 @@ artifact, whose only runtime dependencies are SLF4J and, optionally, Jackson.
 | `api-compat`       | Revapi against `api.baseline.version`           | `revapi.json` holds the justified differences since that release                             |
 | `dependency-check` | OWASP Dependency-Check                          | fails on CVSS ≥ 7; needs an NVD API key in `NVD_API_KEY`                                     |
 | `benchmark`        | JMH                                             | sources in `src/jmh/java` (see Benchmarks)                                                   |
+| `native`           | GraalVM Native Build Tools                      | `-Dnative.metadataRepository=false` builds without the external metadata repository          |
 
 The artifact is not on Maven Central, so the API check needs the baseline release in the local repository once:
 
@@ -643,6 +645,46 @@ Your own `Nodeable`/`Planable`/`Trackable` implementations must honour the same 
 copies it creates through `copy()`, so `copy()` must return an independent object.
 A directly constructed `ValidationChecker.Partition` also snapshots both input lists.
 <!-- --8<-- [end:threads] -->
+
+## GraalVM native image
+
+<!-- --8<-- [start:native] -->
+
+The library runs in GraalVM native images without configuration on your side. The algorithms use no reflection, proxies,
+resources or run-time class loading. The only reflective part is the `routing` package: Jackson binds the GeoJSON model
+and instantiates the `LngLatAlt` serializer and deserializer by reflection. The JAR carries the metadata for that in
+`META-INF/native-image/com.github.liliumsoftware/lilium-optimization/`, where `native-image` finds it on the class path:
+
+| File                                               | Read by                                             |
+|----------------------------------------------------|-----------------------------------------------------|
+| `reachability-metadata.json`                       | GraalVM for JDK 23 and later                        |
+| `reflect-config.json`, `serialization-config.json` | GraalVM for JDK 21 (the same entries, older format) |
+
+Every entry is conditional: the Jackson entries apply only when Jackson's `ObjectMapper` is part of the image, the
+Java-serialization entries only when Java serialization is. An application that uses only the algorithms, or has no
+Jackson on its class path, gets nothing extra.
+
+`./mvnw test -Pnative` runs the whole test suite as a native image after the JVM run. With GraalVM CE 25.0.2 and
+21.0.2 and Liberica NIK 25.0.5.1 every test passes, with and without the GraalVM reachability metadata repository; an
+application without Jackson builds without warnings; native runs produce the same solutions as the JVM (identical
+digests).
+
+- **Speed.** Measured on the same seeded instances (100 to 500 customers), identical solutions everywhere, relative to
+  Liberica JDK 25 on the JVM (HotSpot C2): Liberica NIK 25 native took 1.6 to 2.1 times as long over the whole
+  evaluation, Oracle GraalVM 25 native 1.4 times, Oracle GraalVM native with profile-guided optimization (PGO) 1.0
+  times, and Oracle GraalVM's own JVM (Graal JIT) 0.7 times. Every native variant beat the JVMs on short runs: a
+  50-customer job took 0.05 to 0.1 s as a whole native process against about 0.5 s on a JVM, start-up included.
+  Native processes stayed at 62 to 75 MB resident (about 450 MB with Oracle's G1 collector) against 220 to 880 MB on
+  the JVMs. The G1 collector and Liberica's parallel collector changed little; PGO (Oracle GraalVM only, built from a
+  training run on other instances) closed the gap; `-O3 -march=native` changed nothing. The opt-in speed-ups
+  (edge-additive delta evaluation, merge veto) gain far more than any of these differences.
+- **Logging.** The library logs through SLF4J only; the native configuration of your logging backend is your
+  application's.
+- **HTTPS.** `RoutingProvider` uses `java.net.http`; HTTPS works in a native image without extra build flags.
+- **Java serialization** of the GeoJSON classes is registered together with the types of their own fields (`ArrayList`,
+  `HashMap`, `double[]`); values you put into `Crs#getProperties()` need their own metadata.
+
+<!-- --8<-- [end:native] -->
 
 ## Known limitations
 
