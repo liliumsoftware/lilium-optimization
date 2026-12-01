@@ -273,15 +273,26 @@ class MergeContractTest {
 
     @Test
     void aPlanIsNeverUnMergedWithItself() {
+        // Each plan passes its algorithm's own eligibility test against itself, so only the self-guard refuses the
+        // pair: "single" serves one real zone and, being the second plan too, holds customers of it; "mixed" spans
+        // the same two zones as itself. (A two-zone plan is never eligible as the first plan of a single un-merge,
+        // so it would be refused with or without the guard.) Without the guard the list would be rebuilt from
+        // copies and the call would report a change.
         MatrixCostCalculation zones = zoneCalculation();
+        TestPlan single = open("single", zone1First, zone1Second);
         TestPlan mixed = open("mixed", zone1First, zone2First);
-        List<TestPlan> plans = new ArrayList<>(List.of(mixed));
+        List<TestPlan> singlePlans = new ArrayList<>(List.of(single));
+        List<TestPlan> mixedPlans = new ArrayList<>(List.of(mixed));
 
-        assertThat(new TestSingleUnMerge(fleet(1), new RecostingLocalSearch(zones)).apply(plans, mixed, mixed))
+        assertThat(new TestSingleUnMerge(fleet(1), new RecostingLocalSearch(zones)).apply(singlePlans, single, single))
                 .isFalse();
-        assertThat(new TestDoubleUnMerge(fleet(1), new RecostingLocalSearch(zones)).apply(plans, mixed, mixed))
+        assertThat(new TestDoubleUnMerge(fleet(1), new RecostingLocalSearch(zones)).apply(mixedPlans, mixed, mixed))
                 .isFalse();
-        assertThat(plans).containsExactly(mixed);
+        assertThat(singlePlans).hasSize(1);
+        assertThat(singlePlans.getFirst()).isSameAs(single);
+        assertThat(single.getNodes()).containsExactly(origin, zone1First, zone1Second);
+        assertThat(mixedPlans).hasSize(1);
+        assertThat(mixedPlans.getFirst()).isSameAs(mixed);
         assertThat(mixed.getNodes()).containsExactly(origin, zone1First, zone2First);
     }
 

@@ -19,8 +19,10 @@
  *
  * <p>Consumers implement {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}, which returns
  * a {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityResult} for one plan. The 2-opt local
- * searches and the insertion algorithm consult it for candidate plans, and every inter-route algorithm reaches it
- * through the local search and insertion it is composed with, so it sits on the hot path: it must be cheap,
+ * searches and the insertion algorithm consult it for candidate plans; every other route-changing algorithm consults
+ * it through its {@code isRouteFeasible} gate once the consumer wires the checker into that hook (see
+ * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}), and otherwise only through the local
+ * search and insertion it is composed with. It sits on the hot path: it must be cheap,
  * side-effect free and thread-safe, and the shared
  * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityResult#FEASIBLE} instance avoids an allocation
  * per feasible check. After planning, {@code FeasibilityChecker#getErrors} turns infeasible plans into

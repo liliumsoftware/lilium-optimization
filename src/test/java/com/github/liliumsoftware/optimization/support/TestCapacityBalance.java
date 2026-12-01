@@ -19,6 +19,7 @@ package com.github.liliumsoftware.optimization.support;
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
 import com.github.liliumsoftware.optimization.balance.AbstractCapacityBalanceAlgorithm;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.insertion.AbstractInsertionAlgorithm;
 
 /**
@@ -26,6 +27,8 @@ import com.github.liliumsoftware.optimization.insertion.AbstractInsertionAlgorit
  */
 public final class TestCapacityBalance
         extends AbstractCapacityBalanceAlgorithm<TestPlan, TestNode, TestInsertionCandidate> {
+
+    private FeasibilityChecker<TestPlan> routeFeasibility;
 
     public TestCapacityBalance(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
@@ -37,6 +40,23 @@ public final class TestCapacityBalance
     @Override
     protected long getCapacity(TestPlan plan) {
         return DemandFeasibilityChecker.load(plan);
+    }
+
+    // ------------------------------------------------------------------ route feasibility gate
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}), the way a consumer enforces
+     * a route rule the resource assignment does not capture; without it the gate keeps the template's default, which
+     * accepts every route.
+     */
+    public TestCapacityBalance withRouteFeasibility(FeasibilityChecker<TestPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
 }

@@ -18,6 +18,7 @@ package com.github.liliumsoftware.optimization.support;
 
 import com.github.liliumsoftware.optimization.OptimizationType;
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 import com.github.liliumsoftware.optimization.merge.AbstractSingleUnMergeAlgorithm;
 
@@ -25,6 +26,8 @@ import com.github.liliumsoftware.optimization.merge.AbstractSingleUnMergeAlgorit
  * Concrete single-zone un-merge: pulls one shared zone's customers onto the plan confined to that zone.
  */
 public final class TestSingleUnMerge extends AbstractSingleUnMergeAlgorithm<TestPlan, TestNode> {
+
+    private FeasibilityChecker<TestPlan> routeFeasibility;
 
     public TestSingleUnMerge(TrackableAssignment<TestPlan, ?> trackableAssignment,
             LocalSearchAlgorithm<TestPlan> localSearchAlgorithm) {
@@ -38,6 +41,23 @@ public final class TestSingleUnMerge extends AbstractSingleUnMergeAlgorithm<Test
 
     public boolean supportsPair(TestPlan firstPlan, TestPlan secondPlan) {
         return supports(firstPlan, secondPlan);
+    }
+
+    // ------------------------------------------------------------------ route feasibility gate
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}), the way a consumer enforces
+     * a route rule the resource assignment does not capture; without it the gate keeps the template's default, which
+     * accepts every route.
+     */
+    public TestSingleUnMerge withRouteFeasibility(FeasibilityChecker<TestPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
 }

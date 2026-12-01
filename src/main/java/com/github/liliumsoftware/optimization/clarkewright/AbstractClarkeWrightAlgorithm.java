@@ -28,9 +28,11 @@ import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,8 +57,20 @@ import java.util.stream.Stream;
  * give a different value, so the orientation of a merge never depends on customer codes. Savings are processed in
  * descending order: a saving merges two routes only when the first route <em>ends</em> at its {@code origin} customer
  * and the second <em>begins</em> at its {@code destination} customer, and only when {@link TrackableAssignment} can
- * still assign a resource to every resource-holding plan plus the merged one. Accepted merges replace the two routes in
- * the plan list and every plan holding a resource is re-optimized through {@link LocalSearchAlgorithm}.</p>
+ * still assign a resource to every resource-holding plan plus the merged one. A saving the assignment refuses is tried
+ * again after later merges, because a merge may free the unit it was refused for (see
+ * {@link #isRejectedSavingRetried()}). Accepted merges replace the two routes in the plan list; the merged route, and
+ * every other resource-holding route whose resource the merge changed, is re-optimized through
+ * {@link LocalSearchAlgorithm} (see {@link #needsLocalSearch}).</p>
+ *
+ * <p><strong>Variant.</strong> This is the <em>parallel</em> savings algorithm (all routes grow at the same time; the
+ * best remaining saving is applied wherever its two routes are), in its <em>directed</em> form: a saving
+ * {@code (i, j)} joins the route that ends at {@code i} to the route that begins at {@code j}, and routes are never
+ * reversed, so the costs may be asymmetric. On a symmetric matrix the undirected textbook version would also join two
+ * route tails (or two heads) by reversing one route; this implementation does not, and leaves reorientation to the
+ * local search (a reversing variant was measured and brought no consistent gain once 2-opt runs). The sequential
+ * variant (one route at a time) is not implemented. The algorithm is a deterministic heuristic: the same input and
+ * configuration give the same plans, and nothing guarantees that they are optimal.</p>
  *
  * <p><strong>Non-positive savings are merged too.</strong> By default the merge walk has no threshold: <em>any</em>
  * saving whose two routes can still be assigned is merged, including zero and negative ones, so λ and β only change the
@@ -88,11 +102,25 @@ import java.util.stream.Stream;
  * stop the merge pass, because stopping it would leave unmerged plans the fleet cannot cover and their customers would
  * be dropped. Both signals are forwarded to the nested local search.</p>
  *
+ * <p><strong>Route feasibility.</strong> A merge the resource assignment accepts is also put to
+ * {@link #isRouteFeasible}, for the merged route and every route whose resource the merge's re-assignment changed; a
+ * refusal rejects the merge like a refused assignment (it is tried again under {@link #isRejectedSavingRetried()}).
+ * A leftover route of the final assignment pass is put to it with its new resource and dropped when refused, like an
+ * unassignable one. The default accepts every route.</p>
+ *
  * <p><strong>Thread-safety.</strong> The instance holds only immutable configuration, the two {@link BaseAlgorithm}
  * flags and a thread-local carrying the fixed previous plans of the {@link #plan} call running on each thread (handed
  * explicitly to the sweep workers), so {@link #plan} may run concurrently on independent inputs provided the
  * collaborators ({@link PathCostCalculation}, {@link TrackableAssignment}, {@link LocalSearchAlgorithm}) and the hooks
  * tolerate it; the sweep itself already calls them from parallel-stream worker threads.</p>
+ *
+ * <p><strong>Complexity.</strong> For n customers and m current routes: n(n − 1) savings per (λ, β) combination, built
+ * and sorted in O(n² log n) time and O(n²) memory (12 bytes per saving in primitive arrays, see {@link #getSavings};
+ * every combination of the sweep holds its own list while it runs), or O(n·k) savings when {@link #savingsNeighbors()}
+ * returns k &gt; 0. Each saving finds its two routes in O(1). A merge attempt copies all m plans and runs
+ * one resource assignment; an accepted merge adds one local search (plus one for every route whose resource changed).
+ * The walk makes at most n − 1 merges; refused attempts are bounded by the number of savings whose customers are still
+ * route ends, and each retry pass revisits only the refused ones.
  *
  * @param <P> the plan/route type
  * @param <N> the node/stop type
@@ -227,17 +255,6 @@ public abstract class AbstractClarkeWrightAlgorithm<P
         }
     }
 
-    /**
-     * Best value first. The β blend gives both orientations of a pair the same value, so the better plain saving
-     * breaks the tie — the orientation that actually saves more is tried first — and only then the origin code.
-     */
-    private static List<Saving> sorted(List<RankedSaving> savings) {
-        savings.sort(Comparator.comparingDouble((RankedSaving r) -> r.saving().value()).reversed()
-                .thenComparing(Comparator.comparingDouble(RankedSaving::plain).reversed())
-                .thenComparing(r -> r.saving().origin().getCode()));
-        return savings.stream().map(RankedSaving::saving).collect(Collectors.toList());
-    }
-
     private static Set<String> codesOf(List<? extends Nodeable<?>> nodes) {
         return nodes.stream().map(Nodeable::getCode).collect(Collectors.toSet());
     }
@@ -332,14 +349,22 @@ public abstract class AbstractClarkeWrightAlgorithm<P
     private List<P> construct(N origin, List<N> customers, List<P> initialPlans, List<P> previous) {
         List<P> finalPlans;
         if (optimizationType == OptimizationType.LOCATION_ZONE) {
-            Map<String, LambdaBeta> zoneLambdaBetas = groupByZone(customers)
-                    .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
-                            nodes -> getBestPlans(getPlans(origin, nodes.getValue(),
-                                    Stream.concat(initialPlans.stream().filter(p -> !p.getCustomers().isEmpty()
-                                                    && codesOf(nodes.getValue()).contains(p.getCustomers().getFirst()
-                                                    .getCode())),
-                                            previous.stream().filter(p -> Objects.equals(p.getZone(),
-                                                    nodes.getKey()))).toList())).lambdaBeta()));
+            Map<String, LambdaBeta> zoneLambdaBetas = new HashMap<>();
+            LambdaBeta only = onlyGridPoint();
+            for (Map.Entry<String, List<N>> zone : groupByZone(customers).entrySet()) {
+                if (only != null) {
+                    // one candidate: the zone's sweep could only choose it, so the sweep is not run
+                    zoneLambdaBetas.put(zone.getKey(), only);
+                    continue;
+                }
+                Set<String> zoneCodes = codesOf(zone.getValue());
+                List<P> zonePlans = Stream.concat(
+                        initialPlans.stream().filter(p -> !p.getCustomers().isEmpty()
+                                && zoneCodes.contains(p.getCustomers().getFirst().getCode())),
+                        previous.stream().filter(p -> Objects.equals(p.getZone(), zone.getKey()))).toList();
+                zoneLambdaBetas.put(zone.getKey(),
+                        getBestPlans(getPlans(origin, zone.getValue(), zonePlans)).lambdaBeta());
+            }
             initialPlans.addAll(0, previous);
             finalPlans = mergePlans(initialPlans, getSavings(origin, customers, getRouteStarts(origin, initialPlans),
                     getRouteEnds(origin, initialPlans), zoneLambdaBetas));
@@ -348,6 +373,18 @@ public abstract class AbstractClarkeWrightAlgorithm<P
             finalPlans = getBestPlans(getPlans(origin, customers, initialPlans)).plans();
         }
         return finalPlans;
+    }
+
+    /**
+     * The single (λ, β) combination of the sweep, or {@code null} when it has more than one: with one combination a
+     * sweep has nothing to choose between.
+     */
+    private LambdaBeta onlyGridPoint() {
+        if (betas.isEmpty()) {
+            return lambdas.stream().distinct().count() == 1 ? new LambdaBeta(lambdas.getFirst()) : null;
+        }
+        List<LambdaBeta> grid = grid();
+        return grid.size() == 1 ? grid.getFirst() : null;
     }
 
     /**
@@ -644,7 +681,31 @@ public abstract class AbstractClarkeWrightAlgorithm<P
     }
 
     /**
-     * The greedy merge core. Walks {@code savings} once, in list order (sorted best first by {@link #getSavings}); for
+     * A cheap veto asked for two routes the merge walk is about to join (the route ending at a saving's origin, then
+     * the route beginning at its destination), before the merged route is built, the plan list copied and the
+     * resources re-assigned — the expensive part of a merge attempt. A veto counts exactly as a refused assignment:
+     * the saving is tried again on a retry pass (see {@link #isRejectedSavingRetried()}).
+     *
+     * <p>The default accepts every pair. Override it with a check that is implied by the assignment, typically "the
+     * combined load fits the largest vehicle that is still available": then the veto only refuses merges the
+     * assignment would refuse as well, the result is identical, and on large instances most refused attempts no longer
+     * cost a copy of every plan and a run of the assignment (late in the walk most attempts are refused for capacity).
+     * A veto that refuses more than the assignment would changes the result. Called from the parallel λ/β workers, so
+     * it must be thread-safe; it must not modify the plans.
+     *
+     * @param firstPlan  the route that would come first in the merged route; not modified
+     * @param secondPlan the route that would come second; not modified
+     * @return {@code true} to build and try the merge, {@code false} to refuse it
+     * @since 3.2.0
+     */
+    protected boolean isMergeable(P firstPlan, P secondPlan) {
+        return true;
+    }
+
+    /**
+     * The greedy merge core. Walks {@code savings} in list order (sorted best first by {@link #getSavings}), and then
+     * again the savings whose merge the assignment refused, as long as a pass accepted a merge after a refusal
+     * ({@link #isRejectedSavingRetried()}); for
      * each saving it looks for the plan whose customer sequence <em>ends</em> at the saving's origin (matched by code)
      * and the plan that <em>begins</em> at its destination, concatenates them into a single route via
      * {@link #getNewPlan} (origin of the first plan, else of the second; destination of the second, else of the
@@ -654,14 +715,17 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * saving {@link #isMergeable(Saving)} rejects is skipped; by default its value is not checked, so a zero or
      * negative saving is merged like any other (see the class documentation). The attempt works on copies made by
      * {@link PlanMerger}; on success the contents of {@code plans} are replaced (plans without a resource first, then
-     * the assigned subset) and every plan of that subset is re-optimized by local search. Plans without customers never
+     * the assigned subset) and the plans of that subset that changed (the merged one, and those
+     * {@link #needsLocalSearch} names) are re-optimized by local search. Plans without customers never
      * take part in a merge. Construction always completes: an {@link #interrupt() interrupt} does not stop the walk
      * (stopping it would leave unmerged plans the fleet cannot cover, and their customers would be dropped). A final
      * pass tries to assign a resource to every leftover plan (ordered by {@link #planComparator()}) via
      * {@link TrackableAssignment#assign(List, Planable)} against the plans kept so far plus the fixed previous plans,
-     * and keeps only those that succeed, so unassignable plans are
-     * dropped here ({@link #plan} returns dropped previous plans regardless); every kept plan is then re-optimized by
-     * local search.
+     * and keeps only those that succeed and that {@link #isRouteFeasible} then accepts, so unassignable and rejected
+     * plans are dropped here ({@link #plan} returns dropped previous plans regardless); every kept plan the local
+     * search has not already improved in its final state is then re-optimized by local search. A merge the assignment
+     * accepts is committed only if {@link #isRouteFeasible} accepts the merged plan and every plan whose resource the
+     * re-assignment changed; otherwise it counts as refused by the assignment.
      *
      * @param plans   the plans to merge; its contents are replaced on every accepted merge
      * @param savings the savings in the order to try them; cleared once walked
@@ -692,70 +756,176 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      */
     final List<P> mergePlans(List<P> plans, List<Saving> savings, Predicate<List<P>> assignAll,
             BiPredicate<List<P>, P> assignOne) {
-        Map<String, P> byFirstCustomer = new HashMap<>();
-        Map<String, P> byLastCustomer = new HashMap<>();
-        indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
-        // Walk the list once instead of removing its head each time: on an ArrayList every head removal shifts all
-        // remaining savings, which made this loop quadratic in the number of savings.
-        for (Saving saving : savings) {
-            checkCancel();
-            if (!isMergeable(saving)) {
-                log.trace("Saving not mergeable: {}", saving);
-                continue;
-            }
-            P firstPlan = byLastCustomer.get(saving.origin().getCode());
-            P secondPlan = byFirstCustomer.get(saving.destination().getCode());
-            if (firstPlan == null || secondPlan == null || firstPlan == secondPlan) {
-                // a plan that both begins with the destination and ends with the origin would be merged with itself
-                log.trace("There is no route with start / end matching saving : {}. saving ignored", saving);
-            } else {
-                log.trace("Trying to merge based on saving: {}", saving);
-                List<N> newNodes = new ArrayList<>();
-                // The merged route starts where the first route starts and ends where the second one ends; either
-                // depot stop may be missing (see Planable), and with routes of different shapes the other route's stop
-                // is kept rather than dropped. Appending a missing stop unconditionally would splice in null.
-                N mergedOrigin = firstPlan.getOrigin() != null ? firstPlan.getOrigin() : secondPlan.getOrigin();
-                if (mergedOrigin != null) {
-                    newNodes.add(mergedOrigin);
-                }
-                newNodes.addAll(firstPlan.getCustomers());
-                newNodes.addAll(secondPlan.getCustomers());
-                N mergedDestination = secondPlan.getDestination() != null ? secondPlan.getDestination()
-                        : firstPlan.getDestination();
-                if (mergedDestination != null) {
-                    newNodes.add(mergedDestination);
-                }
-                P newPlan = getNewPlan(firstPlan, newNodes);
-                List<P> tempPlans = new PlanMerger<>(plans, firstPlan, secondPlan, newPlan).merge();
-                // by identity: newPlan usually keeps the first plan's code, and plans may compare by code
-                List<P> mergedPlans = tempPlans.stream()
-                        .filter(p -> p.getTrackable() != null || p == newPlan).collect(Collectors.toList());
-                if (assignAll.test(mergedPlans)) {
-                    plans.clear();
-                    mergedPlans.replaceAll(localSearchAlgorithm::apply);
-                    plans.addAll(tempPlans.stream().filter(p -> p.getTrackable() == null && p != newPlan)
-                            .toList());
-                    plans.addAll(mergedPlans);
-                    indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
-                    log.trace("Merged plan: {}", newPlan);
-                } else {
-                    log.trace("Merging plans failed");
+        MergeWalk walk = new MergeWalk(plans, assignAll);
+        boolean retry = isRejectedSavingRetried();
+        List<Saving> pending = savings;
+        while (!pending.isEmpty()) {
+            // Walk the list once instead of removing its head each time: on an ArrayList every head removal shifts
+            // all remaining savings, which made this loop quadratic in the number of savings.
+            List<Saving> rejected = new ArrayList<>();
+            boolean mergedSinceRejection = false;
+            for (Saving saving : pending) {
+                checkCancel();
+                Attempt attempt = walk.attempt(saving);
+                if (attempt == Attempt.REJECTED && retry) {
+                    rejected.add(saving);
+                } else if (attempt == Attempt.MERGED && !rejected.isEmpty()) {
+                    mergedSinceRejection = true;
                 }
             }
+            // Only a merge accepted after a rejection can have changed what the fleet can serve.
+            pending = mergedSinceRejection ? rejected : List.of();
         }
         savings.clear();
+        Map<P, Object> optimized = walk.optimized;
         List<P> finalPlans = plans.stream().filter(p -> p.getTrackable() != null).collect(Collectors.toList());
         for (P plan : plans.stream().filter(p -> p.getTrackable() == null).sorted(planComparator()).toList()) {
             checkCancel();
-            if (assignOne.test(finalPlans, plan)) {
+            // a leftover route takes its resource here, so the gate judges it with that resource
+            if (assignOne.test(finalPlans, plan) && isRouteFeasible(plan)) {
                 finalPlans.add(plan);
             } else {
-                log.trace("Trackable assignment failed");
+                log.trace("Trackable assignment failed or route rejected");
             }
         }
-        finalPlans.replaceAll(localSearchAlgorithm::apply);
+        finalPlans.replaceAll(p -> optimized.containsKey(p) && Objects.equals(optimized.get(p), p.getTrackable())
+                && !needsLocalSearch(p, p) ? p : localSearchAlgorithm.apply(p));
         log.trace("Merged plans");
         return finalPlans;
+    }
+
+    /**
+     * Whether a saving whose merge the resource assignment refused is tried again once a later merge has been
+     * accepted. The classic algorithm walks the savings once, which is enough when a refusal is final (two routes that
+     * exceed the vehicle capacity still do after any other merge). With a limited fleet it is not: a merge is also
+     * refused while every unit is taken, and merging two other routes later frees one. The default therefore keeps
+     * the refused savings and walks them again, in their original order, after every pass in which a merge was
+     * accepted after a refusal, until a pass accepts nothing. Savings that were skipped (no route ends or begins at
+     * their customers any more, or {@link #isMergeable} rejected them) are never retried, so each extra pass is
+     * short.
+     *
+     * <p>Retrying changes the result only when the fleet is, or nearly is, the binding constraint. Measured on
+     * 6 000 seeded runs (20 to 120 customers, uniform and clustered, closed and open routes, with and without 2-opt)
+     * it never served fewer customers than the single walk; on fleets that exactly fit the demand it served more in
+     * a fifth to almost half of the runs, on fleets with one vehicle to spare it occasionally ended one route
+     * shorter, and everywhere else it returned the identical solution. The price is the repeated attempts: a merge
+     * refused for capacity is refused again, so on an instance whose solution does not change the construction
+     * allocated 9 to 16 % more and ran 5 to 10 % longer in the benchmark, and up to about half as long again on
+     * the tight fleets where it finds more. Return {@code false} for the single walk of versions before 3.2.0.
+     * Called once per merge walk, from the parallel λ/β workers.
+     *
+     * @return {@code true} (the default) to retry refused savings, {@code false} to walk the savings exactly once
+     * @since 3.2.0
+     */
+    protected boolean isRejectedSavingRetried() {
+        return true;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route this construction is about to commit, may be accepted.
+     * It is asked, after the resource assignment succeeded, for the merged route of every merge attempt and for every
+     * other route whose resource that merge's re-assignment changed (stops unchanged, but feasibility may depend on
+     * the resource), and in the final assignment pass for every leftover route that obtained a resource; never for a
+     * route that is unchanged in stops and resource. A refused merge counts as refused by the assignment (it is tried
+     * again under {@link #isRejectedSavingRetried()}); a refused leftover route is dropped like an unassignable one,
+     * so its customers are left out of the result. The partial variant asks it, in addition, for the plan a hand-over
+     * moved to another unit. Routes the local search changes afterwards are that local search's responsibility.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0, which leaves every rule a merged
+     * route must obey to the {@code assign} hooks of the {@link TrackableAssignment}. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule the assignment does not capture (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). Called from the parallel λ/β
+     * workers, so it must be thread-safe, and it must not modify {@code plan}.
+     *
+     * @param plan the route, a copy owned by the merge walk, holding the resource it would keep
+     * @return {@code true} to accept the route, {@code false} to reject the merge or drop the leftover route
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
+    }
+
+    /**
+     * Whether {@link #isRouteFeasible} accepts every route a merge attempt changed: {@code merged}, and each other
+     * resource-holding copy whose resource differs from its source's. {@code copies} lists the copies of
+     * {@code sources} in source order, without the two merged plans and with {@code merged} in the place of one of
+     * them (see {@link PlanMerger}), which is how each copy is matched to its source, as in {@link #carriedOver}.
+     * Copies without a resource take no part in the attempt.
+     */
+    private boolean changedRoutesFeasible(List<P> sources, List<P> copies, P firstPlan, P secondPlan, P merged) {
+        int next = 0;
+        for (P copy : copies) {
+            if (copy == merged) {
+                if (!isRouteFeasible(copy)) {
+                    return false;
+                }
+                continue;
+            }
+            while (sources.get(next) == firstPlan || sources.get(next) == secondPlan) {
+                next++;
+            }
+            P source = sources.get(next++);
+            if (copy.getTrackable() != null && !Objects.equals(source.getTrackable(), copy.getTrackable())
+                    && !isRouteFeasible(copy)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The copies in {@code copies} that need no local search after an accepted merge: the copy holds a resource, its
+     * source is a plan the local search returned earlier in this walk, and {@link #needsLocalSearch} does not ask for
+     * another run. {@code copies} lists the copies of {@code sources} in source order, without the two merged plans
+     * and with {@code merged} in the place of one of them (see {@link PlanMerger}), which is how each copy is matched
+     * to its source.
+     */
+    private Set<P> carriedOver(List<P> sources, List<P> copies, P firstPlan, P secondPlan, P merged,
+            Map<P, Object> optimized) {
+        Set<P> carriedOver = Collections.newSetFromMap(new IdentityHashMap<>());
+        int next = 0;
+        for (P copy : copies) {
+            if (copy == merged) {
+                continue;
+            }
+            while (sources.get(next) == firstPlan || sources.get(next) == secondPlan) {
+                next++;
+            }
+            P source = sources.get(next++);
+            if (copy.getTrackable() != null && optimized.containsKey(source) && !needsLocalSearch(source, copy)) {
+                carriedOver.add(copy);
+            }
+        }
+        return carriedOver;
+    }
+
+    /**
+     * Whether a plan the local search has already improved must be improved again. After an accepted merge every
+     * resource-holding plan is re-assigned, but only the merged plan has new stops: each other plan is a copy of a
+     * plan the local search returned earlier in the same walk. Running the local search on such a copy again finds
+     * nothing as long as the local search is <em>idempotent</em> (improving its own result returns an equal plan, as
+     * the 2-opt variants of this library do) and depends only on the plan's stops and resource, so the copy is carried
+     * over as it is unless this method returns {@code true}. Skipping these runs does not change the result and is the
+     * difference between one local search and one per route for every merge.
+     *
+     * <p>The default asks for another run exactly when the re-assignment gave the plan a different resource (by
+     * {@code equals}), because a local search may depend on it (costs, open or closed route, feasibility). Override
+     * to return {@code false} when the local search does not depend on the resource at all, or {@code true} to run it
+     * on every resource-holding plan after every merge, as versions before 3.2.0 did (needed only for a local search
+     * that is not idempotent, for example a randomized or time-boxed one). Called from the parallel λ/β workers, so
+     * it must be thread-safe.
+     *
+     * <p>Before the walk returns the method is asked once more for each plan it carried over, with the same plan as
+     * both arguments.
+     *
+     * @param before the plan as the local search last returned it
+     * @param after  its copy after the merge's resource assignment (same stops); the same object as {@code before}
+     *               in the final call
+     * @return {@code true} to run the local search on {@code after}, {@code false} to keep it as it is
+     * @since 3.2.0
+     */
+    protected boolean needsLocalSearch(P before, P after) {
+        return !Objects.equals(before.getTrackable(), after.getTrackable());
     }
 
     /**
@@ -780,36 +950,42 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * ordered pair of distinct customers yields one saving, whatever its sign; self-pairs and any pair touching the
      * depot {@code origin} are excluded. Under {@link OptimizationType#LOCATION_ZONE} pairs are only formed within a
      * zone, so no saving can ever bridge two zones. {@code beta <= 0} selects the plain (asymmetric) saving formula,
-     * otherwise the β-blended one.
+     * otherwise the β-blended one. With {@link #savingsNeighbors()} {@code k > 0} only the pairs of neighbours get a
+     * saving (see there); the order of those is the same.
+     *
+     * <p>The savings are held in primitive arrays — 12 bytes per saving (the value and the two customer positions),
+     * plus 12 more while they are sorted, or 28 when β &gt; 0 adds the plain value as a sort key — and the returned
+     * list creates each {@link Saving} when it is read. The list is modifiable: {@code clear()} releases the arrays,
+     * any other modification first copies the savings into an ordinary list. Large lists are sorted on the common
+     * fork-join pool; the comparison is a total order, so the result does not depend on the parallelism.
+     * Cancellation ({@link #cancel()}) is checked once per origin customer.
      *
      * @param origin      the depot; excluded from every pair
      * @param customers   the customers to pair
      * @param routeStarts where the route through each customer starts ({@code null} without an origin stop); see
-     *                    {@link #getRouteStarts}
+     *                    {@link #getRouteStarts}; asked once per customer
      * @param routeEnds   where the route through each customer ends ({@code null} for an open route); see
-     *                    {@link #getRouteEnds}
+     *                    {@link #getRouteEnds}; asked once per customer
      * @param lambda      the λ of the saving formula
      * @param beta        the β of the blended formula, or a value &le; 0 for the plain one
      * @return a new, modifiable list of savings, best first
+     * @throws IllegalArgumentException if {@code customers} has more than 65 536 elements
+     * @throws com.github.liliumsoftware.optimization.exception.CancelException if the algorithm is cancelled or the
+     *     running thread is interrupted
      */
     protected List<Saving> getSavings(N origin, List<N> customers, Function<N, N> routeStarts, Function<N, N> routeEnds,
             double lambda, double beta) {
-        List<RankedSaving> savings = new ArrayList<>();
-        if (optimizationType == OptimizationType.LOCATION_ZONE) {
-            for (List<N> zone : groupByZone(customers).values()) {
-                addSavings(savings, origin, zone, routeStarts, routeEnds, lambda, beta);
-            }
-        } else {
-            addSavings(savings, origin, customers, routeStarts, routeEnds, lambda, beta);
-        }
-        return sorted(savings);
+        List<List<N>> pools = optimizationType == OptimizationType.LOCATION_ZONE
+                ? new ArrayList<>(groupByZone(customers).values()) : List.of(customers);
+        List<LambdaBeta> parameters = Collections.nCopies(pools.size(), new LambdaBeta(lambda, beta));
+        return savings(origin, pools, parameters, routeStarts, routeEnds);
     }
 
     /**
      * Zone-aware variant used by the {@link OptimizationType#LOCATION_ZONE} path: each zone's savings are computed with
      * that zone's own {@link LambdaBeta} (chosen earlier by an independent sweep), then all zones are merged into one
-     * descending-sorted list (same order as above) for a single combined merge pass. As above, pairs never cross a
-     * zone boundary.
+     * descending-sorted list (same order and representation as above) for a single combined merge pass. As above,
+     * pairs never cross a zone boundary, and {@link #savingsNeighbors()} restricts them to neighbours within the zone.
      *
      * @param origin          the depot; excluded from every pair
      * @param customers       the customers to pair, grouped by zone ({@code null} zone included)
@@ -818,32 +994,190 @@ public abstract class AbstractClarkeWrightAlgorithm<P
      * @param zoneLambdaBetas the parameters chosen for each zone, keyed by zone name ({@code null} key for customers
      *                        without a zone)
      * @return a new, modifiable list of savings, best first
-     * @throws NullPointerException if a zone of {@code customers} has no entry in {@code zoneLambdaBetas}
+     * @throws NullPointerException     if a zone of {@code customers} has no entry in {@code zoneLambdaBetas}
+     * @throws IllegalArgumentException if {@code customers} has more than 65 536 elements
+     * @throws com.github.liliumsoftware.optimization.exception.CancelException if the algorithm is cancelled or the
+     *     running thread is interrupted
      */
     protected List<Saving> getSavings(N origin, List<N> customers, Function<N, N> routeStarts, Function<N, N> routeEnds,
             Map<String, LambdaBeta> zoneLambdaBetas) {
-        List<RankedSaving> savings = new ArrayList<>();
+        List<List<N>> pools = new ArrayList<>();
+        List<LambdaBeta> parameters = new ArrayList<>();
         for (Map.Entry<String, List<N>> e : groupByZone(customers).entrySet()) {
-            LambdaBeta lambdaBeta = zoneLambdaBetas.get(e.getKey());
-            addSavings(savings, origin, e.getValue(), routeStarts, routeEnds, lambdaBeta.lambda(), lambdaBeta.beta());
+            parameters.add(Objects.requireNonNull(zoneLambdaBetas.get(e.getKey()),
+                    () -> "No lambda/beta for zone " + e.getKey()));
+            pools.add(e.getValue());
         }
-        return sorted(savings);
+        return savings(origin, pools, parameters, routeStarts, routeEnds);
     }
 
-    private void addSavings(List<RankedSaving> savings, N origin, List<N> nodes, Function<N, N> routeStarts,
-            Function<N, N> routeEnds, double lambda, double beta) {
-        for (N nodeI : nodes) {
-            for (N nodeJ : nodes) {
-                if (!nodeI.equals(nodeJ) && !nodeI.equals(origin) && !nodeJ.equals(origin)) {
-                    N startJ = routeStarts.apply(nodeJ);
-                    N endI = routeEnds.apply(nodeI);
-                    double plain = getSavingValue(startJ, endI, nodeI, nodeJ, lambda);
-                    double value = beta <= 0 ? plain : getSavingValue(routeStarts.apply(nodeI), startJ, endI,
-                            routeEnds.apply(nodeJ), nodeI, nodeJ, lambda, beta);
-                    savings.add(new RankedSaving(new Saving(nodeI, nodeJ, value), plain));
+    /**
+     * How many nearest customers each customer is paired with when the savings are generated (granular savings), or
+     * {@code 0} (the default) for every pair. With {@code k > 0} the pair {@code (i, j)} gets a saving only when
+     * {@code j} is among the {@code k} customers closest to {@code i}, or {@code i} among the {@code k} closest to
+     * {@code j}: the classic neighbour-list restriction of granular neighbourhoods. "Closest" follows the cost ranking
+     * of {@link PathCostCalculation#getClosestNodes} (ascending cost <em>from</em> the customer, ties in matrix order),
+     * restricted to the customers the savings are formed over — under {@link OptimizationType#LOCATION_ZONE} to the
+     * customer's own zone — and matched by code; the depot and other nodes of the matrix are skipped. The savings
+     * that remain keep the values and the relative order they have without the restriction, and with
+     * {@code k >= n - 1} (n customers in the pool) the result is exactly that of {@code 0}.
+     *
+     * <p>Memory and sorting drop from n(n − 1) savings to at most 2·n·k, i.e. O(n·k) instead of O(n²), and the merge
+     * walk has correspondingly fewer savings to try; finding the neighbours scans each customer's ranking until
+     * {@code k} customers of its pool are found, O(n) per customer in the worst case (many zones), O(k) typically.
+     * <strong>This changes the result</strong>: two routes whose end customers are not neighbours are never merged, so
+     * a small {@code k} may leave more routes than the fleet has and lose customers in the final assignment pass, or
+     * cost more. It suits many short routes with spare vehicles; with a few long routes (hundreds of customers per
+     * vehicle) most late merges join far-apart route ends, and {@code k = 20} was measured to leave 12 to 19 % of the
+     * customers unserved. Values below {@code 0} are treated as {@code 0}. Asked once per savings computation, from the
+     * parallel λ/β workers, so it must be thread-safe.
+     *
+     * @return the number of nearest customers per customer, or {@code 0} for all pairs
+     * @since 3.2.0
+     */
+    protected int savingsNeighbors() {
+        return 0;
+    }
+
+    /**
+     * The savings of every pool (the customers paired with each other) under its own parameters, best first. Nodes
+     * are numbered by their position in the concatenation of the pools; generation order is pool by pool, origin
+     * by origin, destinations in pool order — the order ties keep.
+     */
+    private List<Saving> savings(N origin, List<List<N>> pools, List<LambdaBeta> parameters,
+            Function<N, N> routeStarts, Function<N, N> routeEnds) {
+        int neighbors = Math.max(0, savingsNeighbors());
+        List<N> nodes = new ArrayList<>();
+        for (List<N> pool : pools) {
+            nodes.addAll(pool);
+        }
+        int count = nodes.size();
+        List<N> starts = new ArrayList<>(count);
+        List<N> ends = new ArrayList<>(count);
+        boolean[] isOrigin = new boolean[count];
+        for (int i = 0; i < count; i++) {
+            N node = nodes.get(i);
+            starts.add(routeStarts.apply(node));
+            ends.add(routeEnds.apply(node));
+            isOrigin[i] = node.equals(origin);
+        }
+        int[][] partners = new int[count][];
+        long capacity = 0;
+        int offset = 0;
+        for (List<N> pool : pools) {
+            int size = pool.size();
+            if (neighbors > 0) {
+                int[][] poolPartners = neighborPartners(nodes, offset, size, isOrigin, neighbors);
+                for (int i = 0; i < size; i++) {
+                    partners[offset + i] = poolPartners[i];
+                    capacity += poolPartners[i].length;
+                }
+            } else {
+                capacity += (long) size * Math.max(0, size - 1);
+            }
+            offset += size;
+        }
+        if (capacity > Integer.MAX_VALUE - 8) {
+            throw new IllegalArgumentException("Too many savings (" + capacity + ") for one list; restrict them with "
+                    + "savingsNeighbors()");
+        }
+        // the blended formula is used unless beta <= 0, so a NaN beta (possible in a direct call) is blended too
+        boolean withPlains = parameters.stream().anyMatch(p -> p.beta() > 0 || Double.isNaN(p.beta()));
+        SavingsList.Builder savings = new SavingsList.Builder(nodes, (int) capacity, withPlains);
+        offset = 0;
+        for (int p = 0; p < pools.size(); p++) {
+            int size = pools.get(p).size();
+            LambdaBeta lambdaBeta = parameters.get(p);
+            for (int i = offset; i < offset + size; i++) {
+                checkCancel();
+                if (!isOrigin[i]) {
+                    addSavings(savings, nodes, starts, ends, isOrigin, i, partners[i], offset, size, lambdaBeta);
                 }
             }
+            offset += size;
         }
+        return savings.build();
+    }
+
+    /**
+     * Adds the savings with origin customer {@code i}: towards every customer of its pool ({@code partners == null})
+     * or towards its granular partners (pool positions in ascending order).
+     */
+    private void addSavings(SavingsList.Builder savings, List<N> nodes, List<N> starts, List<N> ends,
+            boolean[] isOrigin, int i, int[] partners, int offset, int size, LambdaBeta lambdaBeta) {
+        double lambda = lambdaBeta.lambda();
+        double beta = lambdaBeta.beta();
+        N nodeI = nodes.get(i);
+        N endI = ends.get(i);
+        int count = partners == null ? size : partners.length;
+        for (int t = 0; t < count; t++) {
+            int j = offset + (partners == null ? t : partners[t]);
+            N nodeJ = nodes.get(j);
+            if (!nodeI.equals(nodeJ) && !isOrigin[j]) {
+                N startJ = starts.get(j);
+                double plain = getSavingValue(startJ, endI, nodeI, nodeJ, lambda);
+                double value = beta <= 0 ? plain : getSavingValue(starts.get(i), startJ, endI, ends.get(j), nodeI,
+                        nodeJ, lambda, beta);
+                savings.add(i, j, value, plain);
+            }
+        }
+    }
+
+    /**
+     * For each customer of one pool ({@code size} nodes from {@code offset} in {@code nodes}), the pool positions of
+     * its granular partners in ascending order: its {@code k} closest customers of the pool and every customer that
+     * counts it among its own {@code k} closest. Customers equal to the depot have no partners and are no partner.
+     */
+    private int[][] neighborPartners(List<N> nodes, int offset, int size, boolean[] isOrigin, int k) {
+        Map<String, Integer> positions = new HashMap<>(size * 2);
+        for (int i = size - 1; i >= 0; i--) {
+            positions.put(nodes.get(offset + i).getCode(), i);
+        }
+        int[][] closest = new int[size][];
+        int[] degrees = new int[size];
+        for (int i = 0; i < size; i++) {
+            if (isOrigin[offset + i]) {
+                closest[i] = new int[0];
+                continue;
+            }
+            int[] found = new int[Math.min(k, size - 1)];
+            int c = 0;
+            for (N candidate : costCalculation.getClosestNodes(nodes.get(offset + i).getCode())) {
+                if (c == found.length) {
+                    break;
+                }
+                Integer j = positions.get(candidate.getCode());
+                if (j != null && j != i && !isOrigin[offset + j]) {
+                    found[c++] = j;
+                    degrees[j]++;
+                }
+            }
+            closest[i] = Arrays.copyOf(found, c);
+            degrees[i] += c;
+        }
+        int[][] partners = new int[size][];
+        int[] filled = new int[size];
+        for (int i = 0; i < size; i++) {
+            partners[i] = new int[degrees[i]];
+        }
+        for (int i = 0; i < size; i++) {
+            for (int j : closest[i]) {
+                partners[i][filled[i]++] = j;
+                partners[j][filled[j]++] = i;
+            }
+        }
+        for (int i = 0; i < size; i++) {
+            int[] row = partners[i];
+            Arrays.sort(row);
+            int distinct = 0;
+            for (int t = 0; t < row.length; t++) {
+                if (t == 0 || row[t] != row[t - 1]) {
+                    row[distinct++] = row[t];
+                }
+            }
+            partners[i] = distinct == row.length ? row : Arrays.copyOf(row, distinct);
+        }
+        return partners;
     }
 
     /**
@@ -979,9 +1313,98 @@ public abstract class AbstractClarkeWrightAlgorithm<P
     protected abstract P getNewPlan(P plan, List<N> nodes);
 
     /**
-     * A saving together with its plain (unblended) value, used only to order savings.
+     * What became of one saving in the merge walk.
      */
-    private record RankedSaving(Saving saving, double plain) {
+    private enum Attempt {
+        /** Skipped: not mergeable, or no two distinct routes end and begin at its customers. */
+        SKIPPED,
+        /** The two routes exist but the merged plan set could not be assigned. */
+        REJECTED,
+        /** The two routes were merged. */
+        MERGED
+    }
+
+    /**
+     * The state of one merge walk: the plan list being merged, the indexes of the plans by their first and last
+     * customer (rebuilt only after an accepted merge, the only time a plan's ends can change) and the plans the local
+     * search has already returned.
+     */
+    private final class MergeWalk {
+
+        private final List<P> plans;
+        private final Predicate<List<P>> assignAll;
+        private final Map<String, P> byFirstCustomer = new HashMap<>();
+        private final Map<String, P> byLastCustomer = new HashMap<>();
+        /**
+         * The plans of the list the local search has already returned, each with the resource it held then.
+         */
+        private final Map<P, Object> optimized = new IdentityHashMap<>();
+
+        private MergeWalk(List<P> plans, Predicate<List<P>> assignAll) {
+            this.plans = plans;
+            this.assignAll = assignAll;
+            indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
+        }
+
+        private Attempt attempt(Saving saving) {
+            if (!isMergeable(saving)) {
+                log.trace("Saving not mergeable: {}", saving);
+                return Attempt.SKIPPED;
+            }
+            P firstPlan = byLastCustomer.get(saving.origin().getCode());
+            P secondPlan = byFirstCustomer.get(saving.destination().getCode());
+            if (firstPlan == null || secondPlan == null || firstPlan == secondPlan) {
+                // a plan that both begins with the destination and ends with the origin would be merged with itself
+                log.trace("There is no route with start / end matching saving : {}. saving ignored", saving);
+                return Attempt.SKIPPED;
+            }
+            if (!isMergeable(firstPlan, secondPlan)) {
+                // vetoed like a refused assignment, so a retry pass treats it exactly as one
+                log.trace("Merge vetoed before assignment: {}", saving);
+                return Attempt.REJECTED;
+            }
+            log.trace("Trying to merge based on saving: {}", saving);
+            List<N> newNodes = new ArrayList<>();
+            // The merged route starts where the first route starts and ends where the second one ends; either
+            // depot stop may be missing (see Planable), and with routes of different shapes the other route's stop
+            // is kept rather than dropped. Appending a missing stop unconditionally would splice in null.
+            N mergedOrigin = firstPlan.getOrigin() != null ? firstPlan.getOrigin() : secondPlan.getOrigin();
+            if (mergedOrigin != null) {
+                newNodes.add(mergedOrigin);
+            }
+            newNodes.addAll(firstPlan.getCustomers());
+            newNodes.addAll(secondPlan.getCustomers());
+            N mergedDestination = secondPlan.getDestination() != null ? secondPlan.getDestination()
+                    : firstPlan.getDestination();
+            if (mergedDestination != null) {
+                newNodes.add(mergedDestination);
+            }
+            P newPlan = getNewPlan(firstPlan, newNodes);
+            List<P> tempPlans = new PlanMerger<>(plans, firstPlan, secondPlan, newPlan).merge();
+            // by identity: newPlan usually keeps the first plan's code, and plans may compare by code
+            List<P> mergedPlans = tempPlans.stream()
+                    .filter(p -> p.getTrackable() != null || p == newPlan).collect(Collectors.toList());
+            if (!assignAll.test(mergedPlans)) {
+                log.trace("Merging plans failed");
+                return Attempt.REJECTED;
+            }
+            if (!changedRoutesFeasible(plans, tempPlans, firstPlan, secondPlan, newPlan)) {
+                log.trace("Merged plans rejected by isRouteFeasible");
+                return Attempt.REJECTED;
+            }
+            Set<P> carriedOver = carriedOver(plans, tempPlans, firstPlan, secondPlan, newPlan, optimized);
+            plans.clear();
+            mergedPlans.replaceAll(p -> carriedOver.contains(p) ? p : localSearchAlgorithm.apply(p));
+            optimized.clear();
+            for (P plan : mergedPlans) {
+                optimized.put(plan, plan.getTrackable());
+            }
+            plans.addAll(tempPlans.stream().filter(p -> p.getTrackable() == null && p != newPlan).toList());
+            plans.addAll(mergedPlans);
+            indexRouteEnds(plans, byFirstCustomer, byLastCustomer);
+            log.trace("Merged plan: {}", newPlan);
+            return Attempt.MERGED;
+        }
     }
 
 }

@@ -17,6 +17,7 @@
 package com.github.liliumsoftware.optimization.support;
 
 import com.github.liliumsoftware.optimization.domain.Planable;
+import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
@@ -41,6 +42,11 @@ import java.util.Objects;
  * value: {@link Equality#CODE} (identity is the plan code, as {@code Planable#getCode()} describes) and
  * {@link Equality#IDENTITY} (no {@code equals} override at all, e.g. entities with framework-managed identity). A
  * copy keeps the mode of its source.
+ *
+ * <p>{@link #setEdgeCosts(EdgeCostModel)} replaces the Manhattan edge cost by an instance-specific
+ * {@link EdgeCostModel} (road distances, asymmetric costs), so that algorithms run on such instances still see a
+ * truthful live cost. Without a model (the default, {@code null}) the cost is exactly the Manhattan sum above. Copies
+ * and {@link #withNodes} siblings keep the model; it is configuration, not identity, so equality ignores it.
  */
 public final class TestPlan implements Planable<TestPlan, TestNode, TestTrackable> {
 
@@ -55,6 +61,9 @@ public final class TestPlan implements Planable<TestPlan, TestNode, TestTrackabl
     private boolean secondDispatch;
     @Setter
     private Equality equality = Equality.VALUE;
+    @Setter
+    @Getter
+    private EdgeCostModel edgeCosts;
 
     public TestPlan(String code, List<TestNode> nodes) {
         this(code, nodes, "NoZone");
@@ -77,6 +86,7 @@ public final class TestPlan implements Planable<TestPlan, TestNode, TestTrackabl
         plan.costMultiplier = costMultiplier;
         plan.secondDispatch = secondDispatch;
         plan.equality = equality;
+        plan.edgeCosts = edgeCosts;
         return plan;
     }
 
@@ -97,7 +107,8 @@ public final class TestPlan implements Planable<TestPlan, TestNode, TestTrackabl
 
     @Override
     public long getCost() {
-        return PlanInvariants.referenceCost(nodes) * costMultiplier;
+        long cost = edgeCosts == null ? PlanInvariants.referenceCost(nodes) : edgeCosts.routeCost(nodes);
+        return cost * costMultiplier;
     }
 
     @Override
@@ -121,6 +132,7 @@ public final class TestPlan implements Planable<TestPlan, TestNode, TestTrackabl
         copy.costMultiplier = costMultiplier;
         copy.secondDispatch = secondDispatch;
         copy.equality = equality;
+        copy.edgeCosts = edgeCosts;
         return copy;
     }
 

@@ -51,6 +51,17 @@ class BalanceAlgorithmTest {
 
     private final TestNode origin = TestNode.origin("O", 0, 0);
 
+    /**
+     * Every plan as its code followed by the codes of its stops, so a result is pinned as exact routes.
+     */
+    private static List<List<String>> routes(List<TestPlan> plans) {
+        return plans.stream().map(plan -> {
+            List<String> route = new ArrayList<>(List.of(plan.getCode()));
+            plan.getNodes().forEach(node -> route.add(node.getCode()));
+            return route;
+        }).toList();
+    }
+
     private List<TestNode> customers(int count) {
         List<TestNode> customers = new ArrayList<>();
         for (int i = 0; i < count; i++) {
@@ -99,7 +110,13 @@ class BalanceAlgorithmTest {
                 new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), 2).apply(plans);
 
         assertThat(spread(result)).as("the 4-vs-1 imbalance must shrink below the threshold of 2")
-                .isLessThan(3);
+                .isLessThan(2);
+        // The customers sit on the x axis at 10..50: heavy = O-C0-C1-C2-C3 (40), light = O-C4 (50). Giving up C3
+        // shortens heavy to 30 and costs light nothing (C3 lies on the way to C4): 80 in total. Any other customer
+        // leaves heavy at 40, 90 in total. The cheapest transfer wins, and 3 against 2 is below the threshold.
+        assertThat(routes(result)).containsExactly(List.of("heavy", "O", "C0", "C1", "C2"),
+                List.of("light", "O", "C3", "C4"));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(80);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, customers);
         PlanInvariants.assertNodeLayout(result);
         PlanInvariants.assertTrackablesAreDistinct(result);
@@ -155,6 +172,12 @@ class BalanceAlgorithmTest {
 
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, customers);
         PlanInvariants.assertCustomerCountWithinCapacity(result);
+        // 3 against 1 with a threshold of 1: light takes C2 (the transfer that shortens heavy to 20 and leaves light at
+        // 40), which fills its two seats; the spread is then 0 and nothing else moves.
+        assertThat(routes(result)).containsExactly(List.of("heavy", "O", "C0", "C1"),
+                List.of("light", "O", "C2", "C3"));
+        PlanInvariants.assertEveryPlanHasTrackable(result);
+        PlanInvariants.assertTrackablesAreDistinct(result);
     }
 
     @Test
@@ -172,6 +195,11 @@ class BalanceAlgorithmTest {
                         new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), 1).apply(plans));
 
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, customers);
+        // 5 against 1: light (O-C5, 60) first takes C4 and then C3, each lying on its way and shortening heavy by 10
+        // (110 -> 100 -> 90 in total). At 3 against 3 the spread is 0, the fixed point.
+        assertThat(routes(result)).containsExactly(List.of("heavy", "O", "C0", "C1", "C2"),
+                List.of("light", "O", "C3", "C4", "C5"));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(90);
     }
 
     @Test
@@ -233,6 +261,7 @@ class BalanceAlgorithmTest {
         List<TestPlan> plans = new ArrayList<>(List.of(
                 plan("p1", customers.subList(0, 2), 9),
                 plan("p2", customers.subList(2, 3), 9)));
+        List<TestPlan> originals = List.copyOf(plans);
 
         // A floor of 1000 can never be met; the algorithm must give up rather than loop.
         List<TestPlan> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
@@ -240,6 +269,12 @@ class BalanceAlgorithmTest {
                         new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), 1000).apply(plans));
 
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, customers);
+        // Both plans stay below the floor whatever moves, so a transfer only shifts shortfall from one plan to the
+        // other (996 + 998 = 1994 before and after); none is admissible and the caller's plans come back.
+        assertThat(result).hasSize(2);
+        assertThat(result.get(0)).isSameAs(originals.get(0));
+        assertThat(result.get(1)).isSameAs(originals.get(1));
+        assertThat(routes(result)).containsExactly(List.of("p1", "O", "C0", "C1"), List.of("p2", "O", "C2"));
     }
 
     @Test
@@ -290,6 +325,12 @@ class BalanceAlgorithmTest {
         assertThat(spread(result)).as("below the threshold of 2").isLessThan(2);
         assertThat(result).anySatisfy(plan -> assertThat(plan.getCustomers()).contains(near.get(1), near.get(2)));
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, all);
+        // P1 takes F0 first: O-A-F0 costs 10 + 110 = 120 and P3 still ends at F4 (104), 224 for the two, against 225
+        // for F1 and 227 for F4 (124 + 103). Then [2, 2, 4] still has a spread of 2, P1 (first of the two smallest)
+        // takes F1 behind F0 (121 + 104 = 225, again the cheapest), and [3, 2, 3] is below the threshold.
+        assertThat(routes(result)).containsExactly(List.of("P1", "O", "A", "F0", "F1"), List.of("P2", "O", "B", "C"),
+                List.of("P3", "O", "F2", "F3", "F4"));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(121 + 14 + 104);
 
         // Capacity balancing with a floor of 2 (demand 1 each): P2 would drop below the floor if it donated.
         List<TestPlan> capacityResult = new TestCapacityBalance(calculation, assignment,
@@ -298,6 +339,10 @@ class BalanceAlgorithmTest {
         assertThat(capacityResult).allSatisfy(plan -> assertThat(DemandFeasibilityChecker.load(plan))
                 .as("plan %s meets the floor", plan.getCode()).isGreaterThanOrEqualTo(2));
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(capacityResult, all);
+        // B and C are no admissible candidates (P2 would fall below the floor and the total shortfall stay at 1), so
+        // P1 takes the cheapest far customer, F0, and every plan meets the floor.
+        assertThat(routes(capacityResult)).containsExactly(List.of("P1", "O", "A", "F0"), List.of("P2", "O", "B", "C"),
+                List.of("P3", "O", "F1", "F2", "F3", "F4"));
     }
 
     @Test
@@ -437,6 +482,12 @@ class BalanceAlgorithmTest {
         PlanInvariants.assertCustomerCountWithinCapacity(result);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, all.subList(1, all.size()));
         assertThat(result).extracting(TestPlan::getCode).containsExactly("C", "A", "B");
+        // Z1 does balance (the checks above would also pass on the untouched input): B takes A3, the customer next to
+        // its own, which shortens A to 12 and leaves B at 14. A's three customers then fit T1 or T3; T3 is the smaller
+        // one and would be chosen from the whole fleet, but it belongs to the other group, so A stays on T1.
+        assertThat(routes(result)).containsExactly(List.of("C", "O", "C0"), List.of("A", "O", "A0", "A1", "A2"),
+                List.of("B", "O", "A3", "A4"));
+        assertThat(result).extracting(plan -> plan.getTrackable().getCode()).containsExactly("T3", "T1", "T2");
     }
 
     @Test

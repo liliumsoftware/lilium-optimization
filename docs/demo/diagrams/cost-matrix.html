@@ -1,0 +1,51 @@
+<figure class="lo-figure lo-diagram">
+    <svg aria-labelledby="dg-cost-matrix-title dg-cost-matrix-desc" class="lo-dg" role="img" viewBox="0 0 760 236">
+        <title id="dg-cost-matrix-title">How the cost matrix is built and shared</title>
+        <desc id="dg-cost-matrix-desc">initializeCostMatrix calls your getCostMatrix hook once with every node, stores
+            the costs as a flat int array (or long when a cell overflows) and ranks the nearest neighbours of every
+            node, then publishes both as one immutable snapshot that every algorithm reads from any thread.
+        </desc>
+        <defs>
+            <marker id="dg-cost-matrix-arrow" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="9"
+                    refY="5"
+                    viewBox="0 0 10 10">
+                <path class="lo-dg-head" d="M0 0L10 5L0 10z"/>
+            </marker>
+        </defs>
+        <rect class="lo-dg-box" height="64" rx="10" width="170" x="20" y="30"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v1)" width="170" x="20" y="30"/>
+        <text class="" font-size="15.0" font-weight="700" text-anchor="start" x="30" y="56">getCostMatrix</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="30" y="76">your hook</text>
+        <path class="lo-dg-line" d="M192 62L214 62" marker-end="url(#dg-cost-matrix-arrow)"/>
+        <rect class="lo-dg-box" height="64" rx="10" width="196" x="220" y="30"/>
+        <text class="lo-dg-mono" font-size="13.8" font-weight="700" text-anchor="start" x="230" y="55">
+            initializeCostMatrix
+        </text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="start" x="230" y="76">every node, once</text>
+        <path class="lo-dg-line" d="M418 52L440 30L452 30" marker-end="url(#dg-cost-matrix-arrow)"/>
+        <path class="lo-dg-line" d="M418 72L440 104L452 104" marker-end="url(#dg-cost-matrix-arrow)"/>
+        <rect class="lo-dg-box" height="54" rx="10" width="144" x="460" y="4"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v2)" width="144" x="460" y="4"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="start" x="470" y="30">int[] or long[]</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="470" y="50">flat, row-major</text>
+        <rect class="lo-dg-box" height="54" rx="10" width="144" x="460" y="78"/>
+        <rect height="4" rx="2" style="fill:var(--lo-v3)" width="144" x="460" y="78"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="start" x="470" y="104">Ranking</text>
+        <text class="lo-dg-muted lo-dg-mono" font-size="12.6" text-anchor="start" x="470" y="124">per node</text>
+        <path class="lo-dg-line lo-dg-join" d="M606 31L628 31L628 105L606 105" style=""/>
+        <path class="lo-dg-line" d="M628 68L646 68" marker-end="url(#dg-cost-matrix-arrow)"/>
+        <rect class="lo-dg-wash" height="84" rx="10" width="88" x="652" y="26"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="696" y="58">Snapshot</text>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="middle" x="696" y="78">immutable,</text>
+        <text class="lo-dg-muted" font-size="12.1" text-anchor="middle" x="696" y="94">one reference</text>
+        <path class="lo-dg-line" d="M696 114L696 152" marker-end="url(#dg-cost-matrix-arrow)"/>
+        <rect class="lo-dg-box" height="52" rx="8" width="506" x="234" y="160"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="487" y="182">Every algorithm, from any
+            thread
+        </text>
+        <text class="lo-dg-mono lo-dg-muted" font-size="12.6" text-anchor="middle" x="487" y="202">calculateCost,
+            getClosestNodes, getMedoid
+        </text>
+    </svg>
+    <figcaption>Built once per run with every node; read by every algorithm, from any thread.</figcaption>
+</figure>

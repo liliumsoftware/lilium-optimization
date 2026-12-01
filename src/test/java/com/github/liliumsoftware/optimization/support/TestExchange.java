@@ -18,6 +18,7 @@ package com.github.liliumsoftware.optimization.support;
 
 import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.insertion.AbstractInsertionAlgorithm;
 import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 import com.github.liliumsoftware.optimization.optimization.AbstractExchangeAlgorithm;
@@ -31,6 +32,10 @@ import java.util.List;
  */
 public final class TestExchange extends AbstractExchangeAlgorithm<TestPlan, TestNode> {
 
+    private FeasibilityChecker<TestPlan> routeFeasibility;
+
+    private boolean costFirst;
+
     public TestExchange(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
             LocalSearchAlgorithm<TestPlan> localSearchAlgorithm,
@@ -41,10 +46,41 @@ public final class TestExchange extends AbstractExchangeAlgorithm<TestPlan, Test
     }
 
     /**
+     * Declares the plan cost independent of the assigned resource, so candidates are judged by cost before the fleet
+     * is re-assigned (true for {@code TestPlan} unless a cost multiplier is in play).
+     */
+    public TestExchange costFirst() {
+        this.costFirst = true;
+        return this;
+    }
+
+    @Override
+    protected boolean isCostIndependentOfResources() {
+        return costFirst;
+    }
+
+    /**
      * Runs the move search for one plan pair only — the unit the accept/reject logic actually operates on.
      */
     public boolean applyPair(List<TestPlan> plans, TestPlan firstPlan, TestPlan secondPlan) {
         return apply(List.of(), plans, firstPlan, secondPlan);
+    }
+
+    // ------------------------------------------------------------------ route feasibility gate
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}), the way a consumer enforces
+     * a route rule the resource assignment does not capture; without it the gate keeps the template's default, which
+     * accepts every route.
+     */
+    public TestExchange withRouteFeasibility(FeasibilityChecker<TestPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
 }

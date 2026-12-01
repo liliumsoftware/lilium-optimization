@@ -24,6 +24,7 @@ import com.github.liliumsoftware.optimization.support.TestNode;
 import com.github.liliumsoftware.optimization.support.TestPlan;
 import com.github.liliumsoftware.optimization.support.TestTwoOpt;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -36,8 +37,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * 2-opt is validated by invariants rather than fixed expected tours: it must never worsen a tour, must return
- * a valid permutation, must be a local optimum (idempotent), and must never beat the brute-force optimum.
+ * a valid permutation and must stop at a local optimum of its own neighbourhood (checked by enumerating that
+ * neighbourhood independently, not only by running the search twice). Where the optimum is provably reached, on a line
+ * from its end, the result is compared with it.
+ *
+ * <p>Every test is bounded by a timeout: a search that accepts a move that is not strictly cheaper cycles between
+ * equal-cost tours forever, and without the bound that shows as a build that never finishes instead of a failure.
  */
+@Timeout(10)
 class TwoOptTest {
 
     /**
@@ -75,37 +82,6 @@ class TwoOptTest {
             cost += calc.calculateCost(nodes.get(i), nodes.get(i + 1));
         }
         return cost;
-    }
-
-    /**
-     * Brute-force optimal open-path cost over all customer orderings, origin fixed first.
-     */
-    private long optimal(MatrixCostCalculation calc, TestNode origin, List<TestNode> customers) {
-        return permutations(customers).stream()
-                .mapToLong(perm -> {
-                    List<TestNode> path = new ArrayList<>();
-                    path.add(origin);
-                    path.addAll(perm);
-                    return tourCost(calc, path);
-                }).min().orElseThrow();
-    }
-
-    private <E> List<List<E>> permutations(List<E> items) {
-        if (items.isEmpty()) {
-            return List.of(List.of());
-        }
-        List<List<E>> result = new ArrayList<>();
-        for (int i = 0; i < items.size(); i++) {
-            List<E> rest = new ArrayList<>(items);
-            E head = rest.remove(i);
-            for (List<E> tail : permutations(rest)) {
-                List<E> perm = new ArrayList<>();
-                perm.add(head);
-                perm.addAll(tail);
-                result.add(perm);
-            }
-        }
-        return result;
     }
 
     @Test
@@ -147,12 +123,31 @@ class TwoOptTest {
         assertThat(tourCost(calc, result.getNodes())).isEqualTo(40);
     }
 
+    @Test
+    void aDestinationIsNeverPartOfAReversalEvenWhenMovingItWouldBeCheaper() {
+        // O(0,0) A(0,30) B(0,20) with the depot D(0,10) between the origin and the customers: O-A-B-D costs
+        // 30 + 10 + 10 = 50. The only reversal that leaves D last, [A, B], gives O-B-A-D = 20 + 10 + 20 = 50, not
+        // cheaper, so the plan is returned as it is. A reversal that reached the last stop would find
+        // O-D-B-A = 10 + 10 + 10 = 30 and end the route at a customer.
+        TestNode origin = TestNode.origin("O", 0, 0);
+        TestNode a = TestNode.customer("A", 0, 30);
+        TestNode b = TestNode.customer("B", 0, 20);
+        TestNode depot = TestNode.destination("D", 0, 10);
+        MatrixCostCalculation calc = calc(List.of(origin, a, b, depot));
+        TestPlan plan = new TestPlan("p", List.of(origin, a, b, depot));
+
+        TestPlan result = new TestTwoOpt(calc, new AlwaysFeasibleChecker()).apply(plan);
+
+        assertThat(result.getNodes()).containsExactly(origin, a, b, depot);
+        assertThat(result).as("nothing strictly cheaper keeps the depot last").isSameAs(plan);
+    }
+
     @ParameterizedTest
     @ValueSource(longs = {1L, 2L, 7L, 42L, 123L, 2024L, 99999L})
-    void neverWorsensAndNeverBeatsOptimum(long seed) {
+    void neverWorsensAndSettlesAtALocalOptimum(long seed) {
         Random random = new Random(seed);
         for (int trial = 0; trial < 40; trial++) {
-            int n = 3 + random.nextInt(5);   // 3..7 customers (brute force stays cheap)
+            int n = 3 + random.nextInt(5);   // 3..7 customers
             TestNode origin = TestNode.origin("O", 0, 0);
             List<TestNode> customers = new ArrayList<>();
             for (int i = 0; i < n; i++) {
@@ -176,16 +171,48 @@ class TwoOptTest {
             long after = tourCost(calc, result.getNodes());
 
             assertThat(after).as("never worsens (seed %d)", seed).isLessThanOrEqualTo(before);
-            assertThat(after).as("never beats optimum (seed %d)", seed)
-                    .isGreaterThanOrEqualTo(optimal(calc, origin, customers));
             assertThat(result.getNodes()).as("valid permutation (seed %d)", seed)
                     .containsExactlyInAnyOrderElementsOf(initial);
             assertThat(result.getNodes().getFirst()).isEqualTo(origin);   // endpoint preserved
 
             // Local optimum: a second pass cannot improve further, and no reversal the search may try is cheaper.
+            // (Comparing with the brute-force optimum would prove nothing: every order costs at least the optimum.)
             TestPlan again = twoOpt.apply(result.copy());
             assertThat(tourCost(calc, again.getNodes())).isEqualTo(after);
             assertNoSingleReversalIsCheaper(result.getNodes(), seed);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {5L, 55L, 555L})
+    void onALineFromItsEndTheSearchProvablyReachesTheOptimum(long seed) {
+        // Customers at distinct points of a line that starts at the origin, open route. An order that is not sorted by
+        // distance has an improving reversal: let s be the nearest customer that is not yet in its sorted place k and
+        // reverse the segment from place k up to and including s. The edge into place k gets shorter by c(s, p_k), and
+        // the edge behind s (if any) gets longer by less than that or shorter. So the search can only stop at the
+        // sorted order, whose cost is the distance of the farthest customer: the optimum.
+        Random random = new Random(seed);
+        for (int trial = 0; trial < 30; trial++) {
+            TestNode origin = TestNode.origin("O", 0, 0);
+            List<TestNode> sorted = new ArrayList<>();
+            int y = 0;
+            int customerCount = 3 + random.nextInt(6);
+            for (int i = 0; i < customerCount; i++) {
+                y += 1 + random.nextInt(20);
+                sorted.add(TestNode.customer("C" + i, 0, y));
+            }
+            List<TestNode> shuffled = new ArrayList<>(sorted);
+            Collections.shuffle(shuffled, random);
+            List<TestNode> initial = new ArrayList<>(List.of(origin));
+            initial.addAll(shuffled);
+            List<TestNode> expected = new ArrayList<>(List.of(origin));
+            expected.addAll(sorted);
+
+            TestPlan result = new TestTwoOpt(calc(initial), new AlwaysFeasibleChecker())
+                    .apply(new TestPlan("p", initial));
+
+            assertThat(result.getNodes()).as("seed %d, from %s", seed, initial).containsExactlyElementsOf(expected);
+            assertThat(PlanInvariants.referenceCost(result)).isEqualTo(y);
         }
     }
 

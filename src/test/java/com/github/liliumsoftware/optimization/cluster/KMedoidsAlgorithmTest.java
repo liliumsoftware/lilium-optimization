@@ -60,6 +60,14 @@ class KMedoidsAlgorithmTest {
     private final TestNode east2 = TestNode.customer("E2", 110, 5, 1);
     private final TestNode east3 = TestNode.customer("E3", 105, -5, 1);
 
+    /**
+     * Every plan as {@code code:customer-customer-…} in route order, so a result is pinned exactly.
+     */
+    private static List<String> clusters(List<TestPlan> plans) {
+        return plans.stream().map(plan -> plan.getCode() + ":" + plan.getCustomers().stream()
+                .map(TestNode::getCode).collect(Collectors.joining("-"))).toList();
+    }
+
     private List<TestNode> allCustomers() {
         return List.of(west1, west2, west3, east1, east2, east3);
     }
@@ -141,6 +149,12 @@ class KMedoidsAlgorithmTest {
         assertThat(PlanInvariants.customersOf(result))
                 .as("the previously unrouted customers were considered for insertion")
                 .contains(west3, east3);
+        // Medoids W1 and E1 (two-customer ties keep the first). The unplanned W3 and E3 are 10 from their medoid and
+        // go before W2 and E2 (15): O-W1-W3 costs 110 against 120 for O-W3-W1, then W2 is cheapest at the end
+        // (125 against 130 between W1 and W3 and 140 in front); the east side mirrors it. W1 and E1 stay the medoids
+        // (25 each, ahead of the equal W3 and E3 in route order), so that round is the result.
+        assertThat(clusters(result)).containsExactly("km-W1:W1-W3-W2", "km-E1:E1-E3-E2");
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(125 + 125);
     }
 
     @Test
@@ -155,6 +169,12 @@ class KMedoidsAlgorithmTest {
         assertThat(result).hasSize(1);
         PlanInvariants.assertEveryPlanHasTrackable(result);
         PlanInvariants.assertNoDuplicateCustomers(result);
+        // The E1 seed finds no unit, so W2 (15 from W1), E1 (200) and E2 (215) all join the W1 plan, each at its
+        // cheapest slot: O-W1-W2 (115), then E1 in front (100 + 200 + 15 = 315), then E2 in front of E1
+        // (115 + 15 + 200 + 15 = 345). The later rounds (seeded around E1, then W1 again) also cost 345, and a tie
+        // keeps the earliest round.
+        assertThat(clusters(result)).containsExactly("km-W1:E2-E1-W1-W2");
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(345);
     }
 
     @Test
@@ -209,6 +229,11 @@ class KMedoidsAlgorithmTest {
 
         PlanInvariants.assertCustomerCountWithinCapacity(result);
         PlanInvariants.assertNoDuplicateCustomers(result);
+        // Two seats per vehicle: the medoids W1 and E1 each take their nearest customer (W3 and E3, 10 away, offered
+        // before W2 and E2 at 15). W2 and E2 then fit neither cluster and are left out; the medoids repeat. (The input
+        // plans carry no vehicle, so they would pass the capacity check above untouched.)
+        assertThat(clusters(result)).containsExactly("km-W1:W1-W3", "km-E1:E1-E3");
+        PlanInvariants.assertEveryPlanHasTrackable(result);
     }
 
     @Test
@@ -221,6 +246,13 @@ class KMedoidsAlgorithmTest {
                 () -> kMedoids(calculation, 2, 9).apply(origin, List.of(), plans));
 
         PlanInvariants.assertNoDuplicateCustomers(result);
+        // Round one: medoids W1 (215 against W2's 230 and E1's 415) and E3 (225 against E2's 240 and W3's 435). E1 and
+        // W3 (10 from their medoid) go first, then W2 and E2 (15): O-W1-W3-W2 = 125 and O-E1-E3-E2 = 125. The east
+        // medoid is now E1 (25, tied with E3, first in the route), a new set, so round two re-seeds around W1 and E1
+        // and builds the very same routes; its medoids repeat and the run stops. Both rounds serve six customers for
+        // 250, and the tie keeps the earlier one: the east plan is still the one seeded around E3.
+        assertThat(clusters(result)).containsExactly("km-W1:W1-W3-W2", "km-E3:E1-E3-E2");
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(250);
     }
 
     @Test
@@ -301,6 +333,10 @@ class KMedoidsAlgorithmTest {
                 new ArrayList<>(List.of(plan("p1", west1, west2, east1), plan("p2", east2, east3, west3))));
 
         assertThat(first).isEqualTo(second);
+        // ... and both runs did regroup the input (two runs that returned their input would be equal as well); the
+        // clusters are derived in regroupsMixedPlansIntoGeographicClusters.
+        assertThat(first).extracting(plan -> plan.getCustomers().stream().map(TestNode::getCode).sorted().toList())
+                .containsExactlyInAnyOrder(List.of("W1", "W2", "W3"), List.of("E1", "E2", "E3"));
     }
 
     @Test
@@ -312,6 +348,10 @@ class KMedoidsAlgorithmTest {
 
         assertThat(result).hasSize(1);
         PlanInvariants.assertNoDuplicateCustomers(result);
+        // The medoid is W1 (15 + 200 against W2's 230 and E1's 415). W2 joins behind it (115), then E1 is cheapest in
+        // front: O-E1-W1-W2 = 100 + 200 + 15 = 315. W1 stays the medoid, so the first round is the fixed point.
+        assertThat(clusters(result)).containsExactly("km-W1:E1-W1-W2");
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(315);
     }
 
     @Test

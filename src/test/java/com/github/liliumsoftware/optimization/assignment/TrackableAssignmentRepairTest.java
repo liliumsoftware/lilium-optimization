@@ -17,6 +17,7 @@
 package com.github.liliumsoftware.optimization.assignment;
 
 import com.github.liliumsoftware.optimization.calculation.CostCalculation;
+import com.github.liliumsoftware.optimization.domain.Planable;
 import com.github.liliumsoftware.optimization.domain.TrackableCategory;
 import com.github.liliumsoftware.optimization.support.CapacityRules;
 import com.github.liliumsoftware.optimization.support.PlanInvariants;
@@ -225,7 +226,83 @@ class TrackableAssignmentRepairTest {
         assertThat(assignment.relocateCompares).isEqualTo(1);
     }
 
+    @ParameterizedTest(name = "stranded first: {0}")
+    @ValueSource(booleans = {true, false})
+    void aListHookThatReportsSuccessWithoutLeavingTheDonorAUnitIsNoHandOver(boolean strandedFirst) {
+        // U is the only unit of the pool. Handing it to the stranded plan leaves nothing to offer the holder, and the
+        // list hook of this fleet reports success even then (it "takes the first unit, if any"). The pass must look at
+        // the donor rather than trust the return value: with a relocate rule that accepts everything it would
+        // otherwise pass U back and forth between the two plans until the move cap.
+        Probe assignment = new Probe(List.of(new TestTrackable("U", 5)));
+        assignment.listAssignAlwaysReportsSuccess = true;
+        assignment.relocateAcceptsAll = true;
+        TestPlan stranded = plan("stranded", 1);
+        TestPlan holder = plan("holder", 1);
+        holder.setTrackable(unit(assignment.getTrackables(), "U#0"));
+        List<TestPlan> plans = new ArrayList<>(strandedFirst ? List.of(stranded, holder) : List.of(holder, stranded));
+
+        assertThat(assignment.relocate(plans, assignment.getTrackables())).isFalse();
+
+        assertThat(units(plans)).containsExactlyInAnyOrder("stranded=null", "holder=U#0");
+        assertThat(plans).as("the probe copies are discarded").containsExactlyInAnyOrder(stranded, holder)
+                .allMatch(plan -> plan == stranded || plan == holder);
+        assertThat(assignment.listAssigns).as("the donor was offered the (empty) rest of the pool").isEqualTo(1);
+        assertThat(assignment.relocateCompares).as("not a hand-over, so not put to the relocate rule").isZero();
+    }
+
     // ---------------------------------------------------------------- exchange
+
+    @Test
+    void exchangeSkipsAPairWhoseProbeCopiesCameBackWithoutTheirUnits() {
+        // The swap is probed on copies of the whole list, and the units to trade are read from those copies. A plan
+        // type whose copy() comes back unassigned (it breaks the deep-copy contract of Planable) leaves nothing to
+        // trade: the pair is skipped like any plan without a unit, without asking a hook and without failing on the
+        // missing unit, and the list keeps the plan objects it held.
+        List<String> hookCalls = new ArrayList<>();
+        TrackableAssignment<UnitDroppingPlan, TestTrackable> assignment = new TrackableAssignment<>(List.of(
+                new TestTrackable("five", 5), new TestTrackable("six", 6))) {
+            @Override
+            protected boolean assign(UnitDroppingPlan plan, TestTrackable trackable) {
+                hookCalls.add("assign " + plan.getCode() + " " + trackable);
+                plan.trackable = trackable;
+                return true;
+            }
+
+            @Override
+            protected boolean assign(UnitDroppingPlan plan, List<TestTrackable> trackables) {
+                hookCalls.add("assign " + plan.getCode() + " " + trackables);
+                return false;
+            }
+
+            @Override
+            protected Comparator<TestTrackable> comparator(UnitDroppingPlan plan) {
+                return CapacityRules.comparator();
+            }
+
+            @Override
+            protected TrackableCategory getCategory(TestTrackable trackable) {
+                return CapacityRules.category(trackable);
+            }
+
+            @Override
+            protected boolean compareExchange(UnitDroppingPlan firstPlan, UnitDroppingPlan secondPlan,
+                    List<UnitDroppingPlan> newPlans, List<UnitDroppingPlan> oldPlans) {
+                hookCalls.add("compare");
+                return true;
+            }
+        };
+        UnitDroppingPlan first = new UnitDroppingPlan("first", unit(assignment.getTrackables(), "five#0"));
+        UnitDroppingPlan second = new UnitDroppingPlan("second", unit(assignment.getTrackables(), "six#0"));
+        List<UnitDroppingPlan> plans = new ArrayList<>(List.of(first, second));
+
+        assignment.exchange(plans);
+
+        assertThat(hookCalls).isEmpty();
+        assertThat(plans.get(0)).isSameAs(first);
+        assertThat(plans.get(1)).isSameAs(second);
+        assertThat(plans).extracting(plan -> plan.getCode() + "=" + plan.getTrackable())
+                .containsExactly("first=five#0", "second=six#0");
+    }
 
     @Test
     void exchangeOnlyTriesPairsOfAssignedPlansInDifferentCategories() {
@@ -330,15 +407,57 @@ class TrackableAssignmentRepairTest {
     }
 
     /**
+     * A plan whose {@link #copy()} does not carry the assigned unit over.
+     */
+    private static final class UnitDroppingPlan implements Planable<UnitDroppingPlan, TestNode, TestTrackable> {
+
+        private final String code;
+        private final List<TestNode> nodes = new ArrayList<>(List.of(TestNode.origin("O", 0, 0)));
+        private TestTrackable trackable;
+
+        private UnitDroppingPlan(String code, TestTrackable trackable) {
+            this.code = code;
+            this.trackable = trackable;
+        }
+
+        @Override
+        public String getCode() {
+            return code;
+        }
+
+        @Override
+        public List<TestNode> getNodes() {
+            return nodes;
+        }
+
+        @Override
+        public TestTrackable getTrackable() {
+            return trackable;
+        }
+
+        @Override
+        public long getCost() {
+            return 0;
+        }
+
+        @Override
+        public UnitDroppingPlan copy() {
+            return new UnitDroppingPlan(code, null);
+        }
+
+    }
+
+    /**
      * Capacity-rule assignment that counts its hook calls and can switch to a resource-dependent cost (cost = length
-     * x capacity), to compare rules that accept ties, or to a single-unit hook that reports success without recording
-     * the unit.
+     * x capacity), to compare rules that accept ties, to a single-unit hook that reports success without recording
+     * the unit, or to a list hook that reports success even when it had no unit to give.
      */
     private static final class Probe extends TrackableAssignment<TestPlan, TestTrackable> {
 
         private final List<String> comparatorCalls = new ArrayList<>();
         private boolean speedAware;
         private boolean ghostSingleAssign;
+        private boolean listAssignAlwaysReportsSuccess;
         private boolean relocateAcceptsAll;
         private boolean exchangeAcceptsTies;
         private boolean reassignAcceptsTies;
@@ -368,6 +487,10 @@ class TrackableAssignmentRepairTest {
         @Override
         protected boolean assign(TestPlan plan, List<TestTrackable> trackables) {
             listAssigns++;
+            if (listAssignAlwaysReportsSuccess) {
+                plan.setTrackable(trackables.isEmpty() ? null : trackables.getFirst());
+                return true;
+            }
             boolean assigned = CapacityRules.assign(plan, trackables);
             if (assigned && speedAware) {
                 plan.setCostMultiplier(plan.getTrackable().getCapacity());

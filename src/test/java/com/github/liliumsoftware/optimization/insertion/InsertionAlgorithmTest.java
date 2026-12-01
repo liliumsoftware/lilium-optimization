@@ -91,9 +91,14 @@ class InsertionAlgorithmTest {
 
         // Z lies behind the depot: putting it first would add only 10, every legal slot adds 20. Position 0 would
         // win if it were allowed; it is structurally off-limits, which keeps the ORIGIN-first layout intact.
-        TestPlan candidate = insertion.getBestInsertionCandidate(List.of(plan), behind).getCandidatePlan();
+        TestInsertionCandidate best = insertion.getBestInsertionCandidate(List.of(plan), behind);
+        assertThat(best).isNotNull();
+        TestPlan candidate = best.getCandidatePlan();
+        assertThat(candidate).isNotNull();
 
-        assertThat(candidate.getNodes().getFirst()).isEqualTo(origin);
+        // O-Z-A = 10 + 20 and O-A-Z = 10 + 20 both add 20; of equally cheap slots the earlier one wins.
+        assertThat(candidate.getNodes()).containsExactly(origin, behind, a);
+        assertThat(best.getDeltaCost()).isEqualTo(20);
         PlanInvariants.assertNodeLayout(List.of(candidate));
     }
 
@@ -125,7 +130,10 @@ class InsertionAlgorithmTest {
 
         assertThat(candidate.getDeltaCost())
                 .isEqualTo(PlanInvariants.referenceCost(Objects.requireNonNull(candidate.getCandidatePlan())) - before);
-        assertThat(candidate.getOriginalPlan()).isEqualTo(plan);
+        // F(0,100) behind B(0,30) adds 70; between A and B it would add 90 + 70 − 20 = 140, in front of A 180.
+        assertThat(candidate.getDeltaCost()).isEqualTo(70);
+        assertThat(candidate.getCandidatePlan().getNodes()).containsExactly(origin, a, b, far);
+        assertThat(candidate.getOriginalPlan()).isSameAs(plan);
     }
 
     @Test
@@ -153,8 +161,10 @@ class InsertionAlgorithmTest {
 
         // Index 1 restricts the search to the far plan even though the near one is cheaper.
         assertThat(insertion.insert(plans, middle, 1)).isTrue();
-        assertThat(plans.get(1).getCustomers()).contains(middle);
-        assertThat(plans.get(0).getCustomers()).doesNotContain(middle);
+        // On the far plan M(0,20) lies on the way to F(0,100): O-M-F adds nothing, O-F-M would add 80.
+        assertThat(plans.get(1).getNodes()).containsExactly(origin, middle, far);
+        assertThat(plans.get(0)).as("the plan outside the restriction").isSameAs(nearPlan);
+        assertThat(nearPlan.getNodes()).containsExactly(origin, a, b);
     }
 
     // ---------------------------------------------------------------- refusal
@@ -216,7 +226,15 @@ class InsertionAlgorithmTest {
 
         List<TestNode> inserted = insertion.insert(plans, List.of(b, middle, far));
 
-        assertThat(inserted).as("regret=%s", regret).containsExactlyInAnyOrder(b, middle, far);
+        // Cheapest mode follows the batch: B behind A (+20), M between A and B (+0), F at the end (+70).
+        // Regret mode with one plan (every regret 0) takes the cheapest insertion of each round: M behind A (+10,
+        // against +20 for B and +90 for F), then B (+10), then F (+70). Both end at the sorted route.
+        if (regret) {
+            assertThat(inserted).containsExactly(middle, b, far);
+        } else {
+            assertThat(inserted).containsExactly(b, middle, far);
+        }
+        assertThat(plans.getFirst().getNodes()).as("regret=%s", regret).containsExactly(origin, a, middle, b, far);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(plans, List.of(a, b, middle, far));
         PlanInvariants.assertNodeLayout(plans);
     }
@@ -232,8 +250,11 @@ class InsertionAlgorithmTest {
 
         List<TestNode> inserted = insertion.insert(plans, List.of(b, middle));
 
-        assertThat(inserted).as("regret=%s", regret).hasSize(1);
-        assertThat(plans.getFirst().getCustomerCount()).isEqualTo(2);
+        // The one free place goes to the customer each policy places first: cheapest mode follows the batch (B),
+        // regret mode with one plan takes the cheaper insertion (M behind A adds 10, B adds 20).
+        TestNode placed = regret ? middle : b;
+        assertThat(inserted).as("regret=%s", regret).containsExactly(placed);
+        assertThat(plans.getFirst().getNodes()).as("regret=%s", regret).containsExactly(origin, a, placed);
         PlanInvariants.assertNoDuplicateCustomers(plans);
     }
 
@@ -360,7 +381,9 @@ class InsertionAlgorithmTest {
 
         insertion.insert(plans, List.of(middle));
 
-        assertThat(plans.get(1).getCustomers()).as("regret=%s", regret).contains(middle);
+        // the comparator chooses the plan; the slot within it is still the cheapest one (in front of P, not behind)
+        assertThat(plans.get(1).getNodes()).as("regret=%s", regret).containsExactly(origin, middle, side);
+        assertThat(plans.get(0).getNodes()).as("regret=%s", regret).containsExactly(origin, a);
     }
 
     @ParameterizedTest
@@ -454,8 +477,9 @@ class InsertionAlgorithmTest {
 
         List<TestPlan> closed = new ArrayList<>(List.of(new TestPlan("p", List.of(origin, a, destination))));
         insertion.insert(closed, List.of(m));
+        // M(0,5) lies on the way out and on the way back: O-M-A-D and O-A-M-D both cost 20, the earlier slot wins
         assertThat(closed.getFirst().getNodes()).as("origin and destination: M goes between the depots")
-                .hasSize(4).startsWith(origin).endsWith(destination).contains(m, a);
+                .containsExactly(origin, m, a, destination);
 
         TestNode b = TestNode.customer("B", 0, 20, 1);
         MatrixCostCalculation openCalculation = calculation(List.of(origin, a, b));

@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
  * serves, the other plan's customers in that zone are moved onto the single-zone plan (appended in front of its
  * destination, if any), which may empty and remove the other plan. Both plans then go through the local search, and
  * the move is committed when the resources of the whole list can still be assigned
- * ({@link TrackableAssignment#assign(List)}); there is no cost check.
+ * ({@link TrackableAssignment#assign(List)}) and {@link #isRouteFeasible} accepts every route the move changed; there
+ * is no cost check.
  *
  * <p>Only real zones qualify: a plan whose customers carry no zone or only the default {@code "NoZone"} of
  * {@link Nodeable#getZone()} never receives customers this way (otherwise every pair of plans would look like "one
@@ -48,6 +49,11 @@ import java.util.stream.Collectors;
  * {@link #cancel()} aborts with a {@link CancelException}; {@link #interrupt()} is polled before every pair and returns
  * the list with the un-merges accepted so far. Both signals are forwarded to the local search. The class holds no
  * mutable state beyond the signal flags, so one instance may run on independent lists concurrently.
+ *
+ * <p><strong>Algorithm.</strong> A zone clean-up, not a cost optimizer: moves are accepted when the zone condition
+ * improves and the resources can be assigned, without a cost test, so the total cost may rise. Deterministic. A scan
+ * has m(m − 1) ordered plan pairs, each candidate a copy of all plans, a local search and a resource assignment. The
+ * whole plan set must be passed: resources are re-assigned among the plans of the list alone.
  *
  * @param <P> the plan type
  * @param <N> the node type
@@ -163,8 +169,9 @@ public abstract class AbstractSingleUnMergeAlgorithm<P
     /**
      * Moves the customers that {@code secondPlan} has in {@code firstPlan}'s only zone onto {@code firstPlan}, on
      * copies of the whole list; {@code secondPlan} is removed when left without customers. Commits the result by
-     * replacing the contents of {@code plans} when the resources can still be assigned. Nothing is changed when
-     * {@link #supports(Planable, Planable)} rejects the pair or the assignment fails.
+     * replacing the contents of {@code plans} when the resources can still be assigned and {@link #isRouteFeasible}
+     * accepts every changed route. Nothing is changed when {@link #supports(Planable, Planable)} rejects the pair, the
+     * assignment fails or the gate refuses.
      *
      * @param plans      the plans being separated
      * @param firstPlan  the element of {@code plans} serving a single zone, which receives the customers
@@ -174,7 +181,7 @@ public abstract class AbstractSingleUnMergeAlgorithm<P
      */
     protected boolean unMerge(List<P> plans, P firstPlan, P secondPlan) {
         if (supports(firstPlan, secondPlan)) {
-            List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+            List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
             P tempFirstPlan = tempPlans.get(plans.indexOf(firstPlan));
             P tempSecondPlan = tempPlans.get(plans.indexOf(secondPlan));
 
@@ -193,13 +200,16 @@ public abstract class AbstractSingleUnMergeAlgorithm<P
             }
 
             tempPlans.set(plans.indexOf(firstPlan), localSearchAlgorithm.apply(tempFirstPlan));
+            int removedIndex = -1;
             if (tempSecondPlan.getCustomerCount() != 0) {
                 tempPlans.set(plans.indexOf(secondPlan), localSearchAlgorithm.apply(tempSecondPlan));
             } else {
-                tempPlans.remove(plans.indexOf(secondPlan));
+                removedIndex = plans.indexOf(secondPlan);
+                tempPlans.remove(removedIndex);
             }
 
-            if (trackableAssignment.assign(tempPlans)) {
+            if (trackableAssignment.assign(tempPlans)
+                    && areChangedRoutesFeasible(plans, tempPlans, removedIndex, this::isRouteFeasible)) {
                 plans.clear();
                 plans.addAll(tempPlans);
                 if (log.isDebugEnabled()) {
@@ -209,6 +219,27 @@ public abstract class AbstractSingleUnMergeAlgorithm<P
             }
         }
         return false;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route an un-merge created or changed, may be accepted. Asked
+     * for every route of the candidate whose stops or resource differ from before the move (the receiving route and the
+     * route that gave up customers, unless it was emptied and removed, and any route the resource re-assignment moved
+     * to another unit), after the local search ran on the touched routes and only once the candidate has been assigned;
+     * a refusal rejects the candidate like a refused assignment. Never asked for an unchanged route, so a route that
+     * was infeasible on input stays as it is unless a move turns it into a route the gate accepts.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0, which leaves every rule a receiving
+     * route must obey to the {@code assign} hook of the {@link TrackableAssignment}. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule the assignment does not capture (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). It must not modify {@code plan}.
+     *
+     * @param plan a route of the candidate, a copy owned by the move
+     * @return {@code true} to accept the route, {@code false} to reject the candidate
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
     }
 
     /**

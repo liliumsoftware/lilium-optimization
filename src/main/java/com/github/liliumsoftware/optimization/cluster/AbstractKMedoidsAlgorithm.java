@@ -41,12 +41,14 @@ import java.util.stream.Collectors;
  * <p>Each round takes the current plans' medoids (the customer of each plan with the smallest summed cost to the plan's
  * other customers, see {@link PathCostCalculation#getMedoid}), builds one seed plan per medoid ({@link #getNewPlan})
  * and assigns the seeds resources in order, skipping a seed the fleet cannot serve together with the seeds accepted
- * before it (its medoid then becomes an ordinary customer). Every other customer — those of the current plans, the
+ * before it, or that {@link #isRouteFeasible} rejects with the resource it obtained (its medoid then becomes an
+ * ordinary customer). Every other customer — those of the current plans, the
  * customers of the input plans an earlier round could not place, and the caller's {@code unplannedNodes} — is then
  * offered to the seeds: customers nearest to some medoid go first, and each
  * tries the medoids its zone neighbours ({@link #getMedoids}) from nearest to farthest, joining the first seed plan the
- * insertion algorithm can extend and the fleet can still serve ({@link TrackableAssignment#assign(List)} over the whole
- * set). Between medoids that are equally close to a customer, the earlier seed is tried first.
+ * insertion algorithm can extend, the fleet can still serve ({@link TrackableAssignment#assign(List)} over the whole
+ * set) and {@link #isRouteFeasible} accepts (the enlarged plan and every plan the re-assignment moved to another
+ * unit). Between medoids that are equally close to a customer, the earlier seed is tried first.
  *
  * <p>The rounds repeat until the medoid set stops changing, so the number of clusters is fixed by the number of input
  * plans rather than chosen by the algorithm. "Stops changing" is checked as set equality against every earlier
@@ -69,6 +71,12 @@ import java.util.stream.Collectors;
  *
  * <p><strong>Thread-safety.</strong> The instance holds only its collaborators and the two {@link BaseAlgorithm}
  * flags; {@link #apply} may run concurrently on independent inputs as far as the collaborators allow.
+ *
+ * <p><strong>Algorithm.</strong> The alternating ("Voronoi iteration") k-medoids heuristic with capacity-aware
+ * assignment, not the PAM swap method: medoid update and customer re-assignment alternate until the medoid set repeats.
+ * Deterministic. It minimises nothing globally; the best round seen is returned. A round offers every customer to up
+ * to m seed plans, each offer one insertion on a copy plus one assignment of the whole set, and the number of rounds is
+ * bounded only by the number of distinct medoid sets.
  *
  * @param <P> the plan/route type
  * @param <N> the node/stop type
@@ -127,12 +135,14 @@ public abstract class AbstractKMedoidsAlgorithm<P
             for (N medoid : medoids) {
                 List<P> candidatePlans = new ArrayList<>(initialPlans);
                 candidatePlans.add(getNewPlan(origin, medoid));
-                if (trackableAssignment.assign(candidatePlans)) {
+                // Only the new seed is put to the gate: the earlier seeds are re-assigned in the same order from the
+                // same pool, so they get the units they held (the accepted set stays consistently assigned).
+                if (trackableAssignment.assign(candidatePlans) && isRouteFeasible(candidatePlans.getLast())) {
                     initialPlans = candidatePlans;
                     seededMedoids.add(medoid);
                 }
                 // a refused attempt re-assigns the earlier seeds exactly as before (same order, same pool) and only
-                // leaves the new seed without a resource, so the accepted set stays consistently assigned
+                // leaves the new seed out (without a resource, or with one when the gate refused it)
             }
 
             // The customers of the current plans first, then every other customer in input order: those an earlier
@@ -185,7 +195,8 @@ public abstract class AbstractKMedoidsAlgorithm<P
                     for (P accepted : initialPlans) {
                         candidatePlans.add(accepted == plan ? initialPlan.getFirst() : accepted.copy());
                     }
-                    if (trackableAssignment.assign(candidatePlans)) {
+                    if (trackableAssignment.assign(candidatePlans)
+                            && areChangedRoutesFeasible(initialPlans, candidatePlans, -1, this::isRouteFeasible)) {
                         initialPlans = candidatePlans;
                         placed = true;
                         break;
@@ -224,6 +235,27 @@ public abstract class AbstractKMedoidsAlgorithm<P
             return candidateCustomers > bestCustomers;
         }
         return CostCalculation.totalCost(candidate) < CostCalculation.totalCost(best);
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route a round is about to keep, may be accepted. Asked for
+     * every seed plan once the fleet could assign it (with the unit it obtained), and, after a customer was inserted
+     * and the whole set re-assigned, for the enlarged plan and every plan whose resource the re-assignment changed;
+     * never for an unchanged plan. A refused seed is skipped like an unassignable one (its medoid becomes an ordinary
+     * customer); a refused insertion is discarded and the customer tries its next medoid, as when the fleet cannot
+     * serve it. The insertion algorithm's own checker still judges every placement; this gate additionally sees the
+     * seed routes and the resources.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule on every route the round builds (see
+     * {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). It must not modify {@code plan}.
+     *
+     * @param plan a seed or enlarged plan, owned by the round
+     * @return {@code true} to accept the route, {@code false} to skip the seed or discard the insertion
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
     }
 
     /**

@@ -144,10 +144,12 @@ public abstract class BaseAlgorithmRunner<P extends Planable<P, N, ?>, N extends
      * {@link #interrupt() Interrupts} the run if more than {@code duration} has elapsed since this runner was
      * constructed; a no-op otherwise. Call it periodically to enforce a wall-clock budget.
      *
-     * @param duration the wall-clock budget, measured from {@link #startInstant}; any duration is accepted
+     * @param duration the wall-clock budget, measured from {@link #startInstant}; any duration is accepted, however
+     *                 long (a budget such as {@code ChronoUnit.FOREVER.getDuration()} simply never elapses)
      * @throws NullPointerException if {@code duration} is {@code null}
      */
     public void interrupt(Duration duration) {
+        // Compared as durations: startInstant.plus(duration) overflows Instant for a very long budget.
         if (Duration.between(startInstant, Instant.now()).compareTo(duration) > 0) {
             interrupt();
         }

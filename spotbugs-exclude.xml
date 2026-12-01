@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    SpotBugs findings that are deliberate in lilium-optimization (./mvnw verify -Panalysis runs SpotBugs at effort Max,
+    threshold Low, and fails on anything not listed here). Each entry names the reason; nothing is excluded by class or
+    package, so a new occurrence of any other pattern still fails the build.
+-->
+<FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0">
+
+    <!-- Constructors validate their arguments and throw. The pattern is about finalizer attacks on security-sensitive
+         classes; these are algorithm templates and value objects that hold no secret and guard no resource. -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+        <Or>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.BaseAlgorithmRunner"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.assignment.TrackableAssignment"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.calculation.PathCostCalculation"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.AbstractClarkeWrightAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.localsearch.AbstractOrOptAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.metaheuristic.AbstractAlnsAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.optimization.AbstractTwoOptStarAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.routing.LngLatAlt"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.routing.RoutingProvider"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.split.ZoneSplitAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+            </And>
+        </Or>
+    </Match>
+    <!-- These members intentionally share the caller’s collaborator or domain object. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP"/>
+        <Or>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanList"/>
+                <Method name="plans"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanMerger"/>
+                <Method name="plans"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.packing.Position"/>
+                <Method name="bin"/>
+                <Field name="bin"/>
+            </And>
+        </Or>
+    </Match>
+    <!-- These members intentionally share the caller’s collaborator or domain object. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Or>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.balance.AbstractCapacityBalanceAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="insertionAlgorithm"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.balance.AbstractNodeBalanceAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="insertionAlgorithm"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.AbstractPartialClarkeWrightAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="assignment"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanList"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.clarkewright.PlanMerger"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="plans"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.merge.AbstractDoubleUnMergeAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="trackableAssignment"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.merge.AbstractSingleUnMergeAlgorithm"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="trackableAssignment"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.packing.Position"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="bin"/>
+            </And>
+            <And>
+                <Class name="com.github.liliumsoftware.optimization.routing.Point"/>
+                <Method name="&lt;init&gt;"/>
+                <Field name="coordinates"/>
+            </And>
+        </Or>
+    </Match>
+    <!-- Group failures are rethrown after all running groups finish. -->
+    <Match>
+        <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
+        <Class name="com.github.liliumsoftware.optimization.split.ZoneGroups"/>
+        <Method name="apply"/>
+    </Match>
+</FindBugsFilter>

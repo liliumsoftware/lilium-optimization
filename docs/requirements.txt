@@ -1,0 +1,2 @@
+# Website toolchain (docs/build-site.sh). Pinned: bump deliberately and rebuild the site to review the result.
+zensical==0.1.4

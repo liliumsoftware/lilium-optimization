@@ -25,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -45,12 +46,32 @@ import java.util.List;
  * ({@code 0 <= i < getCount()}) and {@code j} from {@code i + 2} up to the end of the path (in front of the
  * destination, if any).
  *
- * <p>Candidates are costed with {@link PathCostCalculation#calculateCost(Planable)
- * costCalculation.calculateCost(plan)} (not {@link Planable#getCost()}) and built by {@link #getPlan} on fresh
- * {@link Planable#copy() copies}, so the plan passed to {@link #apply(Planable)} is never modified. {@link #cancel()}
- * aborts with a {@link CancelException}; {@link #interrupt()} is polled at every step of the outer loop and returns
- * the best plan found so far (at worst the input). The class holds no mutable state beyond the signal flags, so one
- * instance may improve independent plans concurrently.
+ * <p>Candidates are costed with {@link PathCostCalculation#calculateCost(Planable) costCalculation.calculateCost(plan)}
+ * (not {@link Planable#getCost()}), judged by {@link #isRouteFeasible} (by default the {@link FeasibilityChecker}) and
+ * built by {@link #getPlan} on fresh {@link Planable#copy() copies}, so the plan passed to {@link #apply(Planable)} is
+ * never modified. {@link #cancel()} aborts with a {@link CancelException}; {@link #interrupt()} is polled at every step
+ * of the outer loop and returns the best plan found so far (at worst the input). The class holds no mutable state
+ * beyond the signal flags, so one instance may improve independent plans concurrently.
+ *
+ * <p><strong>Algorithm.</strong> First-improvement 2-opt extended by two Or-opt style moves towards the free end of an
+ * open path. Like the closed variant it recosts every candidate in full (O(n) per candidate, three candidates per
+ * position pair, O(n²) pairs per pass), so it is correct for asymmetric and plan-dependent costs. Deterministic; the
+ * result is a local optimum of these three moves, not a global one, and the search terminates because every accepted
+ * step strictly lowers an integral cost.
+ *
+ * <p><strong>Delta evaluation.</strong> When the cost model declares
+ * {@link com.github.liliumsoftware.optimization.calculation.CostCalculation#isEdgeAdditive() isEdgeAdditive()}, the
+ * search keeps forward and backward prefix sums of the current plan's edge costs (rebuilt in O(n) after every accepted
+ * step) and costs each of the three candidates from them in O(1), reversed stretches driven backwards, so asymmetric
+ * matrices are costed exactly. Only a candidate whose cost so computed is strictly below the best cost of the step so
+ * far is built by {@link #getPlan} and recosted with {@code calculateCost(plan)}; that recost must agree, and the gate
+ * is then asked as before. The scan order, the {@link #supports(Planable, int, int)} calls, the candidates passed to
+ * {@link #isRouteFeasible} and therefore the result are identical to the full evaluation. A cost model that declares
+ * the capability falsely is detected, not trusted: when the recost of a built candidate, or of the current plan,
+ * differs from its edge sum, {@link #apply(Planable)} throws {@link IllegalStateException} (a false declaration can
+ * still hide an improving candidate whose edge sum is not below the current cost, but never makes the search accept a
+ * candidate on a wrong cost). A candidate whose sum does not fit a {@code long}, and a plan whose destination is not
+ * its last stop, are evaluated in full.
  *
  * @param <P> the plan type
  * @param <N> the node type
@@ -70,6 +91,20 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
     protected final FeasibilityChecker<P> feasibilityChecker;
 
     /**
+     * Fills {@code estimates} with the costs of the three candidates of the pair {@code (i, j)}, in move order, or with
+     * {@link RouteEdgeSums#UNKNOWN} when there are no sums.
+     */
+    private static void estimate(RouteEdgeSums<?, ?> sums, int i, int j, int end, long[] estimates) {
+        if (sums == null) {
+            Arrays.fill(estimates, RouteEdgeSums.UNKNOWN);
+        } else {
+            estimates[0] = sums.reversal(i, j);
+            estimates[1] = sums.relocation(i, j, end, false);
+            estimates[2] = sums.relocation(i, j, end, true);
+        }
+    }
+
+    /**
      * Improves {@code plan} by reversal and relocation moves (see the class description) until a full pass accepts no
      * candidate, or until {@link #interrupt()} is observed.
      *
@@ -78,8 +113,11 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
      *         it, otherwise a plan returned by {@link #getPlan}
      * @throws CancelException       if the search was cancelled or the running thread interrupted
      * @throws ArithmeticException   if a plan's cost does not fit a {@code long}
-     * @throws IllegalStateException if the cost matrix is uninitialized or lacks a stop of the plan
+     * @throws IllegalStateException if the cost matrix is uninitialized or lacks a stop of the plan, or if the cost
+     *                               calculation declares the edge-additive capability but a recosted plan's cost
+     *                               differs from the sum of its edge costs (see the class description)
      */
+    @Override
     public P apply(P plan) {
         if (!this.supports(plan)) {
             return plan;
@@ -87,6 +125,10 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
         P bestPlan = plan;
         long bestCost = costCalculation.calculateCost(bestPlan);
         N destination = plan.getDestination();
+        // Delta evaluation (see the class description): null when the cost model does not declare the capability.
+        boolean edgeAdditive = costCalculation.isEdgeAdditive();
+        RouteEdgeSums<P, N> sums = edgeAdditive ? edgeSums(bestPlan, bestCost) : null;
+        long[] estimates = new long[3];
         for (int i = 0; i < bestPlan.getCount(); i++) {
             // Improvement, not construction: an interrupt keeps the best plan found so far (at worst the input).
             if (isInterrupted()) {
@@ -102,11 +144,21 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
                 // copy, so getPlan may rebuild the plan it is given in place (as twoOptSwap may in the closed variant)
                 // without touching the caller's plan or the other candidates.
                 P snapshot = bestPlan;
+                estimate(sums, i, j, destination == null ? bestPlan.getCount() : bestPlan.getCount() - 1, estimates);
                 boolean found = false;
                 for (int move = 1; move <= 3; move++) {
+                    // With the sums, a candidate that is not strictly cheaper than the best so far is never built:
+                    // the full evaluation would reject it on cost before asking the gate.
+                    long estimate = estimates[move - 1];
+                    if (estimate != RouteEdgeSums.UNKNOWN && estimate >= bestCost) {
+                        continue;
+                    }
                     P newPlan = this.getPlan(snapshot.copy(), candidate(move, snapshot.copy(), i, j));
                     long newCost = costCalculation.calculateCost(newPlan);
-                    if (newCost < bestCost && feasibilityChecker.getResult(newPlan).isFeasible()) {
+                    if (estimate != RouteEdgeSums.UNKNOWN && newCost != estimate) {
+                        throw RouteEdgeSums.violation(newPlan, newCost, estimate);
+                    }
+                    if (newCost < bestCost && isRouteFeasible(newPlan)) {
                         bestPlan = newPlan;
                         bestCost = newCost;
                         found = true;
@@ -114,6 +166,7 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
                 }
 
                 if (found) {
+                    sums = edgeAdditive ? edgeSums(bestPlan, bestCost) : null;
                     i = -1;
                     log.trace("OpenTwoOpt plan: {}", bestPlan);
                     break;
@@ -124,9 +177,39 @@ public abstract class AbstractOpenTwoOptAlgorithm<P
     }
 
     /**
+     * The prefix sums of {@code plan}, or {@code null} when its destination is not its last stop: the candidates are
+     * built around the destination {@link Planable#getDestination()} returns, which the sums assume to be the last
+     * stop, so such a plan is evaluated in full.
+     */
+    private RouteEdgeSums<P, N> edgeSums(P plan, long cost) {
+        N destination = plan.getDestination();
+        if (destination != null && plan.getNodes().getLast() != destination) {
+            return null;
+        }
+        return RouteEdgeSums.of(costCalculation, plan, cost);
+    }
+
+    /**
+     * Whether {@code plan}, a candidate that is strictly cheaper than the best plan of the current step, may be
+     * accepted: the single route-feasibility question of this search. It is asked only for candidates that passed the
+     * cost test, once per candidate, never for the input plan. The default returns
+     * {@code feasibilityChecker.getResult(plan).isFeasible()}; override it to combine the checker with further rules
+     * or to replace it.
+     *
+     * @param plan the candidate, as returned by {@link #getPlan}
+     * @return {@code true} if the candidate may become the current best plan
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return feasibilityChecker.getResult(plan).isFeasible();
+    }
+
+    /**
      * Builds the candidate plan whose stops are {@code nodes}, in that order. The returned plan is costed with
      * {@code costCalculation.calculateCost(plan)} and, when accepted, becomes the current best plan, so it must keep
-     * the plan's resource, zone and any other state the domain relies on.
+     * the plan's resource, zone and any other state the domain relies on. Under the edge-additive capability it must
+     * hold exactly {@code nodes}, in that order, because the search only builds candidates whose edge sum in that
+     * order improves.
      *
      * @param plan  a fresh copy of the current best plan, owned by this call: the implementation may rebuild and return
      *              it in place

@@ -103,7 +103,13 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = exchange.apply(plans);
 
-        assertThat(PlanInvariants.referenceTotalCost(result)).isLessThan(before);
+        // Single stops are swapped in place. N1 against N2 changes nothing (2010); N1 against F2 is the first swap
+        // that pays: [O, F2, F1] = 1010 + 10 and [O, N2, N1] = 20 + 10, 1050 in total. No further single swap improves
+        // on that (the routes stay in the order the swap left them: the local search here only recosts).
+        assertThat(before).isEqualTo(2010);
+        assertThat(result).extracting(TestPlan::getNodes).containsExactly(List.of(origin, far2, far1),
+                List.of(origin, near2, near1));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1050);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
         PlanInvariants.assertNoDuplicateCustomers(result);
         PlanInvariants.assertTrackablesAreDistinct(result);
@@ -125,9 +131,14 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = exchange.apply(plans);
 
-        // Both routes cross the 1000-unit gap; swapping N1 against F2 removes one crossing whatever the strategy, so
-        // every strategy must strictly improve (an algorithm that did nothing would pass a "<=" check).
-        assertThat(PlanInvariants.referenceTotalCost(result)).as("%s strictly improves", type).isLessThan(before);
+        // Chains of two with cross. The first swap that pays is [N1, F1] against N2: p1 [O, N2] = 20 and
+        // p2 [O, N1, F1, F2] = 10 + 990 + 10 = 1010 (insertion finds the same slots), 1030. Then N2 against N1:
+        // p1 [O, N1] = 10 and p2 [O, N2, F1, F2] = 20 + 980 + 10 = 1010, 1020, where every further swap costs more.
+        // The same for every strategy: each segment lands where cheapest insertion would put it anyway.
+        assertThat(before).isEqualTo(2010);
+        assertThat(result).as("%s", type).extracting(TestPlan::getNodes).containsExactly(List.of(origin, near1),
+                List.of(origin, near2, far1, far2));
+        assertThat(PlanInvariants.referenceTotalCost(result)).as("%s", type).isEqualTo(1020);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
         PlanInvariants.assertNodeLayout(result);
         PlanInvariants.assertTrackablesAreDistinct(result);
@@ -163,8 +174,14 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = exchange.apply(plans);
 
+        // A chain of three is longer than either plan has customers, so every three-stop segment would have to take
+        // the origin along and is refused; the search behaves as with chains of two and ends at 1020 (see
+        // everyExchangeStrategyConservesCustomersAndNeverWorsensCost).
         PlanInvariants.assertNodeLayout(result);
         assertThat(result).allSatisfy(plan -> assertThat(plan.getNodes().getFirst()).isEqualTo(origin));
+        assertThat(result).extracting(TestPlan::getNodes).containsExactly(List.of(origin, near1),
+                List.of(origin, near2, far1, far2));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1020);
     }
 
     @Test
@@ -247,8 +264,13 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = relocate.apply(plans);
 
-        assertThat(PlanInvariants.referenceTotalCost(result)).isLessThan(before);
-        PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
+        // [O, N1, N2, F1] (1000) + [O, F2] (1010) = 2010. Any route reaching F2 costs at least 1010, and the single
+        // route [O, N1, N2, F1, F2] costs exactly that; the search gets there one stop at a time (F1, N2, N1), the
+        // last move emptying p1.
+        assertThat(before).isEqualTo(2010);
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().getNodes()).containsExactly(origin, near1, near2, far1, far2);
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1010);
         PlanInvariants.assertNodeLayout(result);
     }
 
@@ -264,9 +286,17 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = relocate.apply(plans);
 
-        // Relocating F1 next to F2 ([O, N1] + [O, N2, F1, F2] = 10 + 1010) removes a gap crossing for every
-        // strategy, so each must strictly improve.
-        assertThat(PlanInvariants.referenceTotalCost(result)).as("%s strictly improves", type).isLessThan(before);
+        // Chains of two. The splice strategies place a segment in front of a given stop: the first candidate that
+        // pays is [N1, F1] in front of F2, [O, N2, N1, F1, F2] = 20 + 10 + 990 + 10 = 1030, which empties p1 and
+        // leaves a single plan with nothing to trade. INSERTION places N1 and F1 at their cheapest slots instead:
+        // [O, N1, N2, F1, F2] = 1010, the optimum.
+        long expected = type == ExchangeRelocateType.INSERTION ? 1010 : 1030;
+        assertThat(before).isEqualTo(2010);
+        assertThat(result).as("%s", type).hasSize(1);
+        assertThat(result.getFirst().getNodes()).as("%s", type).containsExactlyElementsOf(
+                type == ExchangeRelocateType.INSERTION ? List.of(origin, near1, near2, far1, far2)
+                        : List.of(origin, near2, near1, far1, far2));
+        assertThat(PlanInvariants.referenceTotalCost(result)).as("%s", type).isEqualTo(expected);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
         PlanInvariants.assertNodeLayout(result);
         PlanInvariants.assertTrackablesAreDistinct(result);
@@ -290,8 +320,12 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = relocate.apply(plans);
 
+        // F1 in front of F2: [O, F1, F2] = 1010 for 1000 + 1010; p1 is left with its origin alone and is dropped.
         assertThat(result).hasSize(1);
-        PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(far1, far2));
+        assertThat(result.getFirst().getCode()).isEqualTo("p2");
+        assertThat(result.getFirst().getNodes()).containsExactly(origin, far1, far2);
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1010);
+        PlanInvariants.assertEveryPlanHasTrackable(result);
         PlanInvariants.assertNoEmptyPlans(result);
     }
 
@@ -306,6 +340,7 @@ class ExchangeRelocateTest {
         calculation.calculateCost(first);
         calculation.calculateCost(second);
         List<TestPlan> plans = new ArrayList<>(List.of(first, second));
+        List<TestPlan> snapshot = PlanInvariants.deepCopy(plans);
 
         TestAssignment tightFleet = new TestAssignment(List.of(
                 new TestTrackable("T1", 2), new TestTrackable("T2", 2)));
@@ -315,6 +350,9 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = relocate.apply(plans);
 
+        // With roomier vehicles F1 would join F2 (see everyRelocateStrategy...); here every relocation needs a
+        // three-seat vehicle, so nothing may move at all.
+        assertThat(result).isEqualTo(snapshot);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
         PlanInvariants.assertCustomerCountWithinCapacity(result);
         PlanInvariants.assertTrackablesAreDistinct(result);
@@ -341,7 +379,14 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = exchange.apply(plans, 2);
 
-        PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, problem.customers());
+        // Every plan serves a single customer, so a swap only trades the plans' customers and never lowers the
+        // total (10 + 20 + 1000): each plan comes back with its own customer, in input order, on a unit of its own.
+        assertThat(result).extracting(TestPlan::getCode).containsExactly("z1", "z2", "z3");
+        assertThat(result).extracting(TestPlan::getCustomers).containsExactly(List.of(problem.customer("A")),
+                List.of(problem.customer("B")), List.of(problem.customer("C")));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1030);
+        PlanInvariants.assertEveryPlanHasTrackable(result);
+        PlanInvariants.assertTrackablesAreDistinct(result);
         PlanInvariants.assertNodeLayout(result);
     }
 
@@ -380,7 +425,10 @@ class ExchangeRelocateTest {
                 ExchangeRelocateType.SIMPLE, 4, 1, true);
         List<TestPlan> result = exchange.apply(plans, 2);
 
-        assertThat(PlanInvariants.referenceTotalCost(result)).as("both groups improved").isLessThan(before);
+        // Each group is the crossed pair of exchangeSwapsTheMisplacedCustomersAndLowersTotalCost, rotated for Z2:
+        // 2010 before and 1050 after the one swap that pays, so 4020 before and 2100 after for the two groups.
+        assertThat(before).isEqualTo(4020);
+        assertThat(PlanInvariants.referenceTotalCost(result)).as("both groups improved").isEqualTo(2100);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(n1, n2, f1, f2, n3, n4, f3, f4));
         PlanInvariants.assertEveryPlanHasTrackable(result);
         PlanInvariants.assertTrackablesAreDistinct(result);
@@ -481,7 +529,13 @@ class ExchangeRelocateTest {
                         List.of(o, TestNode.customer("C2", 18, -24, 1), TestNode.customer("C3", 21, 22, 1))),
                 List.of(List.of(o, TestNode.customer("C0", -12, -22, 1), TestNode.customer("C1", 21, -15, 1), d),
                         List.of(o, TestNode.customer("C2", 3, -3, 1), TestNode.customer("C3", 10, 23, 1), d)));
-        List<Long> expected = List.of(171L - 12, 182L - 14);
+        // Instance 0 (open): [O, C0, C1] = 39 + 41 = 80 and [O, C2, C3] = 42 + 49 = 91, 171. C1 behind C3 gives
+        // [O, C0] = 39 and [O, C2, C3, C1] = 91 + 29 = 120: 159, and nothing improves on that.
+        // Instance 1 (closed): [O, C0, C1, D] = 34 + 40 + 36 = 110 and [O, C2, C3, D] = 6 + 33 + 33 = 72, 182. C3 in
+        // front of the destination gives [O, C0, C1, C3, D] = 34 + 40 + 49 + 33 = 156 and [O, C2, D] = 12: 168. That
+        // opens a second move: C2 in front of C0 costs 6 + 34 - 34 = 6 extra and saves the 12 of its own plan, which
+        // is dropped: [O, C2, C0, C1, C3, D] = 162.
+        List<Long> expected = List.of(171L - 12, 182L - 14 - 6);
         for (int k = 0; k < instances.size(); k++) {
             List<List<TestNode>> instance = instances.get(k);
             Set<TestNode> nodes = new LinkedHashSet<>(instance.get(0));
@@ -498,7 +552,7 @@ class ExchangeRelocateTest {
                         new TestInsertion(calculation, new AlwaysFeasibleChecker(), false), type, 10, 1).apply(plans);
 
                 assertThat(PlanInvariants.referenceTotalCost(result)).as("instance %d, %s", k, type)
-                        .isLessThanOrEqualTo(expected.get(k));
+                        .isEqualTo(expected.get(k));
                 PlanInvariants.assertNodeLayout(result);
                 PlanInvariants.assertAllCustomersVisitedExactlyOnce(result,
                         nodes.stream().filter(n -> n.getType() == Nodeable.Type.CUSTOMER).toList());
@@ -555,9 +609,12 @@ class ExchangeRelocateTest {
 
         List<TestPlan> result = relocate.apply(plans);
 
-        // Moving near2 next to near1 alone gives 20 + 1010 = 1030; the restarted scan may then find the even cheaper
-        // layout [O, near1] + [O, near2, far1, far2] = 1020. Either way the stranded 2010 must be left behind.
-        assertThat(PlanInvariants.referenceTotalCost(result)).isLessThanOrEqualTo(1030);
+        // Moving N2 next to N1 gives [O, N1, N2] (20) + [O, F1, F2] (1010) = 1030. The restarted scan then moves N2
+        // back in front of F1, where it costs nothing extra: [O, N1] (10) + [O, N2, F1, F2] (20 + 980 + 10) = 1020.
+        // N1 cannot follow (no vehicle carries four), and every other move costs more.
+        assertThat(result).extracting(TestPlan::getNodes).containsExactly(List.of(origin, near1),
+                List.of(origin, near2, far1, far2));
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(1020);
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(near1, near2, far1, far2));
         PlanInvariants.assertTrackablesAreDistinct(result);
         PlanInvariants.assertCustomerCountWithinCapacity(result);

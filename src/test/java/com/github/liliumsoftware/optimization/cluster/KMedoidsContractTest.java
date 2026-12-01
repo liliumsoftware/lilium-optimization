@@ -16,6 +16,7 @@
 
 package com.github.liliumsoftware.optimization.cluster;
 
+import com.github.liliumsoftware.optimization.OptimizationType;
 import com.github.liliumsoftware.optimization.exception.CancelException;
 import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.support.AlwaysFeasibleChecker;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,8 +44,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Pins what {@link AbstractKMedoidsAlgorithm} guarantees beyond termination: a customer refused by its nearest
- * cluster falls back to the next nearest one, an interrupt during the first round returns that round's plans, a cancel
- * reaches the nested insertion, and on any input no customer is duplicated or invented.
+ * cluster falls back to the next nearest one, the customers nearest to a medoid are placed first, the zone rule asks
+ * the medoid's neighbour list, an interrupt during the first round returns that round's plans, a cancel reaches the
+ * nested insertion, and on any input no customer is duplicated or invented.
  */
 class KMedoidsContractTest {
 
@@ -90,6 +93,53 @@ class KMedoidsContractTest {
         assertThat(clusters(result)).containsExactly("km-W1:W1-W3", "km-E1:E1-W2");
         PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(west1, west2, west3, east1));
         PlanInvariants.assertTrackablesAreDistinct(result);
+    }
+
+    @Test
+    void theCustomerNearestToSomeMedoidIsPlacedBeforeOneThatIsFartherFromAll() {
+        // Medoids M1(0,10) and M2(100,10); a one-seat and a two-seat vehicle, so exactly one cluster can take a second
+        // customer. Q(50,10) is 50 from both medoids, P(1,10) is 1 from M1 and 99 from M2: P's nearest medoid is closer
+        // than Q's, so P is offered first although Q precedes it in the input, and takes the free seat next to M1.
+        // Q then fits neither cluster (three customers on M1's plan, or two two-customer plans) and is left out.
+        // Ranking by the farthest medoid instead (50 for Q, 99 for P), or by input order, would seat Q and drop P.
+        TestNode m1 = TestNode.customer("M1", 0, 10, 1);
+        TestNode m2 = TestNode.customer("M2", 100, 10, 1);
+        TestNode p = TestNode.customer("P", 1, 10, 1);
+        TestNode q = TestNode.customer("Q", 50, 10, 1);
+        MatrixCostCalculation calculation = calculation(List.of(origin, m1, m2, p, q));
+        TestKMedoids kMedoids = new TestKMedoids(calculation,
+                new TestAssignment(List.of(new TestTrackable("S", 1), new TestTrackable("T", 2))),
+                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false));
+
+        List<TestPlan> result = kMedoids.apply(origin, List.of(q, p),
+                new ArrayList<>(List.of(plan("first", m1), plan("second", m2))));
+
+        assertThat(clusters(result)).containsExactly("km-M1:M1-P", "km-M2:M2");
+        assertThat(result).extracting(plan -> plan.getTrackable().getCode()).containsExactly("T", "S");
+    }
+
+    @Test
+    void aCustomerMayOnlyJoinAMedoidWhoseZoneListsTheCustomersZone() {
+        // Directed neighbour lists: Z1 lists Z1 and Z2, Z2 lists only itself. Medoids M1 (Z1, at x = 50) and M2 (Z2, at
+        // x = 61). C2 (Z2, x = 40) may join either and takes the nearer M1 (10 against 21). C1 (Z1, x = 60) is 1 from
+        // M2, but Z2 does not list Z1, so it joins M1 (10 away). Asking the customer's list instead would send C2 to M2
+        // (Z2 does not list Z1) and let C1 try M2 first.
+        TestNode m1 = TestNode.customer("M1", "Z1", 50, 0, 1);
+        TestNode m2 = TestNode.customer("M2", "Z2", 61, 0, 1);
+        TestNode c1 = TestNode.customer("C1", "Z1", 60, 0, 1);
+        TestNode c2 = TestNode.customer("C2", "Z2", 40, 0, 1);
+        MatrixCostCalculation calculation = new MatrixCostCalculation(OptimizationType.LOCATION_ZONE,
+                Map.of("Z1", List.of("Z1", "Z2"), "Z2", List.of("Z2")));
+        calculation.initializeCostMatrix(List.of(origin, m1, m2, c1, c2));
+        TestKMedoids kMedoids = new TestKMedoids(calculation, fleet(2, 9),
+                new TestInsertion(calculation, new AlwaysFeasibleChecker(), false));
+
+        List<TestPlan> result = kMedoids.apply(origin, List.of(c2, c1),
+                new ArrayList<>(List.of(plan("first", m1), plan("second", m2))));
+
+        // O-C2-M1-C1 lies on the x axis (60); M1 stays the medoid of its cluster (20 against 30), so the run stops.
+        assertThat(clusters(result)).containsExactly("km-M1:C2-M1-C1", "km-M2:M2");
+        assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(60 + 61);
     }
 
     @Test

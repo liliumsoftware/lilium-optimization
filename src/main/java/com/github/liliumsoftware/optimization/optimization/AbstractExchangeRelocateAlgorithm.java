@@ -63,8 +63,11 @@ import java.util.stream.Collectors;
  *
  * <p><strong>Acceptance.</strong> Every candidate copies the whole plan list, applies {@link #doOperation} to the
  * copies, drops the first plan if it was left without customers, and is accepted only if
- * {@link TrackableAssignment#assign(List, List) trackableAssignment.assign(otherPlans, candidate)} succeeds and
- * {@link #compare} reports an improvement over the best set accepted so far. When the move is accepted the list
+ * {@link TrackableAssignment#assign(List, List) trackableAssignment.assign(otherPlans, candidate)} succeeds,
+ * {@link #compare} reports an improvement over the best set accepted so far (with
+ * {@link #isCostIndependentOfResources()} the comparison is also made first, and a candidate that fails it is never
+ * assigned) and {@link #isRouteFeasible} accepts every route whose stops or resource the move changed. When the move
+ * is accepted the list
  * contents are replaced by the accepted copies, every plan is run through the local search, and the scan restarts from
  * the first pair. The touched plans also go through the local search earlier, depending on the
  * {@link ExchangeRelocateType}: before the move is judged ({@code TWO_OPT}), right after it is judged an improvement
@@ -81,6 +84,26 @@ import java.util.stream.Collectors;
  * <p><strong>Thread-safety.</strong> No mutable state beyond the signal flags; one instance may run on independent
  * lists concurrently. {@link #apply(List, int)} runs zone groups in parallel, so the collaborators must be thread-safe
  * as well (the library's own are).
+ *
+ * <p><strong>Algorithm.</strong> First-improvement local search over two classic inter-route neighbourhoods on
+ * contiguous segments of at most {@code chain} stops, without segment inversion: the segment exchange (CROSS-exchange /
+ * λ-interchange) and the segment relocation (inter-route Or-opt), restricted to the {@code neighbors} nearest targets
+ * (a candidate list). {@link ExchangeRelocateType#TWO_OPT} is the same move followed by the intra-route local search
+ * before it is judged; it is not the tail-swapping 2-opt* operator, which this package does not implement.
+ * Deterministic. The result is a local optimum of the neighbourhood that was searched (after the last accepted move no
+ * admissible move lowers the cost), not a global one. With n customers a full scan has about n² start pairs in two
+ * orientations and up to n²·{@code chain} candidates (n²·{@code chain}² with {@code cross}); every candidate copies
+ * all plans (O(n)) and, unless the cost test comes first ({@link #isCostIndependentOfResources()}), runs one resource
+ * assignment, which dominates the running time. The scan restarts after every accepted move.
+ *
+ * <p><strong>Feasibility.</strong> A move is gated by the zone rules described above (for the splice types the zone of
+ * <em>every</em> moved stop must be a neighbour of the receiving plan's zone, as insertion requires of each customer it
+ * places), by the resource assignment and by the route feasibility gate {@link #isRouteFeasible}, which is asked for
+ * every route of an otherwise accepted candidate whose stops or resource changed (for every
+ * {@link ExchangeRelocateType}, so under {@code INSERTION} also for the route that gave up its segment). Its default
+ * accepts every route: a route that {@code SIMPLE} or {@code TWO_OPT} builds by splicing is then judged by the
+ * assignment alone, as before 3.2.0, while the insertion under {@code INSERTION} and a 2-opt local search still consult
+ * their own {@code FeasibilityChecker}. Override {@link #isRouteFeasible} to enforce a route rule on every move.
  *
  * @param <P> the plan type
  * @param <N> the node type
@@ -144,7 +167,8 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
      * @throws ArithmeticException if a summed cost does not fit a {@code long}
      */
     public List<P> apply(List<P> plans, int maxSplitCount) {
-        return ZoneGroups.apply(costCalculation, trackableAssignment, maxSplitCount, plans, this::apply);
+        return ZoneGroups.apply(costCalculation, trackableAssignment, maxSplitCount, plans, this::apply,
+                this::cancel);
     }
 
     /**
@@ -247,11 +271,13 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
      * once, at the first admitted combination; when it refuses, the call returns {@code false} without building
      * anything); the first plan is dropped when left without customers (for
      * every type: it needs no resource and its depot-to-depot cost must not count against the move), and the candidate
-     * is accepted when the resources can be assigned against {@code otherPlans} and {@link #compare} prefers it to the
-     * best set accepted so far. Under {@link ExchangeRelocateType#SIMPLE} the two touched plans of an accepted
-     * candidate are then run through the local search. The longest first-side length that yields an accepted
-     * candidate ends the sweep (all its second-side lengths are still tried). If a candidate was accepted, the
-     * contents of {@code plans} are replaced by the best one and every plan is run through the local search.
+     * is accepted when the resources can be assigned against {@code otherPlans}, {@link #compare} prefers it to the
+     * best set accepted so far and {@link #isRouteFeasible} accepts every route whose stops or resource differ from
+     * the route at the same position of {@code plans}. Under {@link ExchangeRelocateType#SIMPLE} the two touched
+     * plans of an accepted candidate are then run through the local search. The longest first-side length that
+     * yields an accepted candidate ends the sweep (all its second-side lengths are still tried). If a candidate was
+     * accepted, the contents of {@code plans} are replaced by the best one and every plan is run through the local
+     * search.
      *
      * @param otherPlans the plans of the other zone groups, honoured by the resource assignment
      * @param plans      the plans being improved; its elements are replaced when a move is accepted
@@ -268,6 +294,7 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
         // The neighbour test depends on the start positions only, so it is asked once, when the first segment
         // combination passes the other checks; a failed test rules out every combination of this (i, j).
         boolean neighborChecked = false;
+        final boolean costIndependentOfResources = isCostIndependentOfResources();
 
         for (int x = Math.min(chain, firstPlan.getCount()) - 1; x >= 0; x--) {
             int firstPlanEnd = i + x + 1;
@@ -296,7 +323,7 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
 
                 int firstIndex = plans.indexOf(firstPlan);
                 int secondIndex = plans.indexOf(secondPlan);
-                List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+                List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
                 P tempFirstPlan = tempPlans.get(firstIndex);
                 P tempSecondPlan = tempPlans.get(secondIndex);
 
@@ -312,7 +339,13 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
                 if (empty) {
                     tempPlans.remove(firstIndex);
                 }
-                if (trackableAssignment.assign(otherPlans, tempPlans) && compare(tempPlans, bestPlans)) {
+                // The resource assignment is by far the most expensive step of a candidate, and most candidates do
+                // not lower the cost: when the cost does not depend on the assignment, they are discarded before it.
+                // The route gate comes last: it is asked only for a candidate that would otherwise be accepted.
+                if ((!costIndependentOfResources || compare(tempPlans, bestPlans))
+                        && trackableAssignment.assign(otherPlans, tempPlans) && compare(tempPlans, bestPlans)
+                        && areChangedRoutesFeasible(plans, tempPlans, empty ? firstIndex : -1,
+                        this::isRouteFeasible)) {
                     if (type == ExchangeRelocateType.SIMPLE) {
                         int movedSecondIndex = empty && firstIndex < secondIndex ? secondIndex - 1 : secondIndex;
                         tempPlans.set(movedSecondIndex, localSearchAlgorithm.apply(tempPlans.get(movedSecondIndex)));
@@ -386,6 +419,77 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
      * @return {@code true} if the moves anchored at these positions may be built and judged
      */
     protected boolean supportsNeighbor(P firstPlan, P secondPlan, int firstPlanStart, int secondPlanStart) {
+        return true;
+    }
+
+    /**
+     * Whether the cost of a plan is the same whichever resource it is assigned, so that a candidate move can be judged
+     * by {@link #compare} <em>before</em> the fleet is re-assigned. When this returns {@code true}, a candidate that
+     * {@code compare} rejects in its unassigned state (the plans still hold the resources they had before the move) is
+     * discarded without calling {@link TrackableAssignment#assign(List, List)}; a candidate that passes is assigned and
+     * compared again, exactly as otherwise. Almost every candidate of a search fails the cost test, and the assignment
+     * (with its relocate, exchange and reassign repair passes) dominates the running time of a candidate, so the saving
+     * is large: in the library's benchmark (2-opt as local search, five neighbours) the exchange search ran 2.1 times
+     * faster at 100 customers and 2.7 times faster at 200, and the number of assignment calls fell by a factor of about
+     * fifty.
+     *
+     * <p>The default is {@code false}, which assigns first, as versions before 3.2.0 always did. That order is
+     * required when {@link Planable#getCost()} depends on the assigned resource (a slower vehicle, a per-unit cost),
+     * because the re-assignment may then turn a candidate that looks more expensive into a cheaper one. Return
+     * {@code true} only if the cost is a function of the stops alone and {@link #compare} does not look at the
+     * resources; the accepted moves are then the same in either order. (Under
+     * {@code apply(plans, maxSplitCount)} the idle-unit bookkeeping of {@link ZoneGroups} sees fewer refused
+     * assignments, so a group may be spared a second pass that could not have improved it.)
+     *
+     * @return {@code true} to test the cost before the assignment; {@code false} (the default) to assign first
+     * @since 3.2.0
+     */
+    protected boolean isCostIndependentOfResources() {
+        return false;
+    }
+
+    /**
+     * The route feasibility gate: whether {@code plan}, a route a candidate move created or changed, may be accepted.
+     * Asked for every route of the candidate whose stops or resource differ from the route at the same position
+     * before the move (both touched routes, a route the resource re-assignment moved to another unit, under
+     * {@link ExchangeRelocateType#INSERTION} also the route that gave up its segment), and only once the candidate has
+     * passed {@link #compare} and the resource assignment, so {@code plan} holds the resource it would keep. A refusal
+     * rejects the candidate and the search goes on as for a refused assignment. Under
+     * {@link ExchangeRelocateType#SIMPLE} the gate sees the spliced routes before the local search that follows
+     * acceptance, under {@link ExchangeRelocateType#TWO_OPT} after the local search that precedes judgement; routes the
+     * local search changes are that local search's responsibility. Never asked for an unchanged route, so a route
+     * that was infeasible on input stays as it is unless a move turns it into a route the gate accepts.
+     *
+     * <p>The default accepts every route, the behaviour of versions before 3.2.0. Override it, typically with
+     * {@code return checker.getResult(plan).isFeasible();}, to enforce a rule the resource assignment does not capture
+     * (see {@link com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker}). Zone groups run in
+     * parallel, so it must be thread-safe, and it must not modify {@code plan}.
+     *
+     * @param plan a route of the candidate, a copy owned by the move
+     * @return {@code true} to accept the route, {@code false} to reject the candidate
+     * @since 3.2.0
+     */
+    protected boolean isRouteFeasible(P plan) {
+        return true;
+    }
+
+    /**
+     * Whether every stop of {@code segment} may be served by {@code target} as far as zones go: the zone of each stop
+     * is a neighbour of the plan's zone ({@link PathCostCalculation#isNeighbor}), the rule insertion applies to every
+     * customer it places. The splice moves ({@link ExchangeRelocateType#SIMPLE}, {@link ExchangeRelocateType#TWO_OPT})
+     * ask it for the whole segment, so a chain cannot carry a customer into a plan whose zone does not list that
+     * customer's zone merely because the first stop of the chain was admissible.
+     *
+     * @param target  the plan that would receive the stops
+     * @param segment the stops that would move
+     * @return {@code true} if the plan's zone admits every stop; always under {@code NO_RESTRICTION}
+     */
+    boolean admits(P target, List<N> segment) {
+        for (N stop : segment) {
+            if (!costCalculation.isNeighbor(target.getZone(), stop.getZone())) {
+                return false;
+            }
+        }
         return true;
     }
 
@@ -481,26 +585,6 @@ public abstract class AbstractExchangeRelocateAlgorithm<P
         localSearchAlgorithm.interrupt();
         insertionAlgorithm.interrupt();
         super.interrupt();
-    }
-
-    /**
-     * Whether every stop of {@code segment} may be served by {@code target} as far as zones go: the zone of each stop
-     * is a neighbour of the plan's zone ({@link PathCostCalculation#isNeighbor}), the rule insertion applies to every
-     * customer it places. The splice moves ({@link ExchangeRelocateType#SIMPLE}, {@link ExchangeRelocateType#TWO_OPT})
-     * ask it for the whole segment, so a chain cannot carry a customer into a plan whose zone does not list that
-     * customer's zone merely because the first stop of the chain was admissible.
-     *
-     * @param target  the plan that would receive the stops
-     * @param segment the stops that would move
-     * @return {@code true} if the plan's zone admits every stop; always under {@code NO_RESTRICTION}
-     */
-    boolean admits(P target, List<N> segment) {
-        for (N stop : segment) {
-            if (!costCalculation.isNeighbor(target.getZone(), stop.getZone())) {
-                return false;
-            }
-        }
-        return true;
     }
 
 }

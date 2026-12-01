@@ -31,8 +31,9 @@ import java.util.stream.Collectors;
 
 /**
  * Partitions plans (or nodes) into groups that cannot interact, so inter-plan optimization can run each group
- * independently without cross-group moves. Two plans join the same group if their plan or customer zones lie in
- * neighbouring zones, in either direction of {@link PathCostCalculation#isNeighbor}; groups are merged transitively
+ * independently without cross-group moves. Two plans join the same group if any of their zones (a plan's own
+ * {@link Planable#getZone() zone} and the zones of its customers) are neighbours, in either direction of
+ * {@link PathCostCalculation#isNeighbor}; groups are merged transitively
  * until stable. The neighbour relation is taken literally: under {@code LOCATION_ZONE} two plans in the same zone are
  * grouped only if that zone lists itself as a neighbour, a {@code null} zone neighbours every zone, and under
  * {@code NO_RESTRICTION} everything ends up in one group. The groups are then capped at {@code maxSplitCount}: the
@@ -67,7 +68,9 @@ public class ZoneSplitAlgorithm<P extends Planable<P, N, ?>, N extends Nodeable<
     }
 
     /**
-     * The zones a plan occupies: its own zone and the zones of all its customers.
+     * The zones a plan occupies: its own zone and its customers' zones. The plan's zone counts even when it has
+     * customers, because the move gates of the inter-plan algorithms ask {@link Planable#getZone()}: two plans whose
+     * own zones are neighbours may trade customers whatever zones those customers lie in.
      */
     private static <P extends Planable<P, N, ?>, N extends Nodeable<N>> List<String> zonesOf(P plan) {
         List<N> customers = plan.getCustomers();
@@ -80,15 +83,17 @@ public class ZoneSplitAlgorithm<P extends Planable<P, N, ?>, N extends Nodeable<
     }
 
     /**
-     * Groups {@code plans} transitively by neighbouring customer zones and caps the number of groups at the
-     * configured maximum: the largest groups (by total node count, origin and destination included) are kept and each
-     * surplus group, largest first, is folded into the currently smallest kept group. A plan without customers is
-     * placed by its own {@link Planable#getZone() zone} (a {@code null} zone neighbours every zone), so an empty plan
-     * can still receive work from the plans around it. The plans within a group keep their order in {@code plans}, and
-     * the groups are returned in the order of their first plan in {@code plans}.
+     * Groups {@code plans} transitively by neighbouring zones and caps the number of groups at the configured maximum:
+     * the largest groups (by total node count, origin and destination included) are kept and each surplus group,
+     * largest first, is folded into the currently smallest kept group. A plan is placed by its own
+     * {@link Planable#getZone() zone} together with the zones of its customers (a {@code null} zone neighbours every
+     * zone): the plan's own zone is what the move gates of the inter-plan algorithms compare, so it counts whether or
+     * not the plan has customers, and an empty plan can still receive work from the plans around it. The plans within
+     * a group keep their order in {@code plans}, and the groups are returned in the order of their first plan in
+     * {@code plans}.
      *
-     * <p>Worst case O(m³·z²) {@link PathCostCalculation#isNeighbor} checks for m plans with at most z distinct customer
-     * zones each: up to m merges, each found by a rescan that compares every pair of plans zone by zone.
+     * <p>Worst case O(m³·z²) {@link PathCostCalculation#isNeighbor} checks for m plans with at most z distinct zones
+     * each: up to m merges, each found by a rescan that compares every pair of plans zone by zone.
      *
      * @param plans the plans to group; not modified, plans are not copied
      * @return a new mutable list of new mutable groups; empty for empty input
@@ -200,7 +205,7 @@ public class ZoneSplitAlgorithm<P extends Planable<P, N, ?>, N extends Nodeable<
         groups.sort(Comparator.comparingInt((ToIntFunction<List<N>>) List::size).reversed());
         List<List<N>> largestGroups = new ArrayList<>(groups.subList(0, maxSplitCount));
         for (List<N> group : groups.subList(maxSplitCount, groups.size())) {
-            largestGroups.stream().min(Comparator.comparing(List::size)).orElseThrow().addAll(group);
+            largestGroups.stream().min(Comparator.comparingInt(List::size)).orElseThrow().addAll(group);
         }
         return largestGroups;
     }

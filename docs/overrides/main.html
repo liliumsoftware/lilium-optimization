@@ -1,0 +1,23 @@
+{#-
+Adds social-card metadata, the Apple touch icon and the browser theme colour to every page.
+-#}
+{% extends "base.html" %}
+
+{% block extrahead %}
+{% set description = page.meta.description if page.meta and page.meta.description else config.site_description %}
+{% set heading = page.meta.title if page.meta and page.meta.title else page.title %}
+<meta content="website" property="og:type">
+<meta content="{{ config.site_name }}" property="og:site_name">
+<meta content="{{ heading }}" property="og:title">
+<meta content="{{ description | trim }}" property="og:description">
+{% if page.canonical_url %}
+<meta content="{{ page.canonical_url }}" property="og:url">{% endif %}
+<meta content="{{ config.site_url }}assets/brand/og.png" property="og:image">
+<meta content="1200" property="og:image:width">
+<meta content="630" property="og:image:height">
+<meta content="lilium-optimization: vehicle-routing heuristics for Java, with a routing map." property="og:image:alt">
+<meta content="summary_large_image" name="twitter:card">
+<link href="{{ 'assets/brand/apple-touch-icon.png' | url }}" rel="apple-touch-icon">
+<meta content="#f3f5f2" media="(prefers-color-scheme: light)" name="theme-color">
+<meta content="#142228" media="(prefers-color-scheme: dark)" name="theme-color">
+{% endblock %}

@@ -125,10 +125,13 @@ class MergeAlgorithmTest {
 
         List<TestPlan> result = merge(calculation, assignment).apply(plans);
 
-        // Three closed tours (20 + 40 + 60 = 120) collapse into one (10 + 10 + 10 + 30 = 60).
+        // Three closed tours (20 + 40 + 60 = 120) collapse into one (10 + 10 + 10 + 30 = 60): p1 absorbs p2
+        // (O-A-B-D, 40 for 60), the scan restarts, and p1 absorbs p3 (O-A-B-C-D, 60 for 100).
         assertThat(result).hasSize(1);
+        assertThat(result.getFirst().getCode()).isEqualTo("p1");
+        assertThat(result.getFirst().getNodes()).containsExactly(origin, a, b, c, destination);
         assertThat(PlanInvariants.referenceTotalCost(result)).isEqualTo(60);
-        PlanInvariants.assertAllCustomersVisitedExactlyOnce(result, List.of(a, b, c));
+        PlanInvariants.assertEveryPlanHasTrackable(result);
     }
 
     // ---------------------------------------------------------------- rejection
@@ -304,6 +307,9 @@ class MergeAlgorithmTest {
                 closedPlan("p3", new TestTrackable("T3", 5), c))));
 
         assertThat(first).isEqualTo(second);
+        // and both runs merged: two identical no-ops would be equal as well
+        assertThat(first).hasSize(1);
+        assertThat(first.getFirst().getNodes()).containsExactly(origin, a, b, c, destination);
     }
 
     @Test

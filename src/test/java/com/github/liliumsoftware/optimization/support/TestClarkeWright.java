@@ -21,6 +21,7 @@ import com.github.liliumsoftware.optimization.assignment.TrackableAssignment;
 import com.github.liliumsoftware.optimization.calculation.PathCostCalculation;
 import com.github.liliumsoftware.optimization.clarkewright.AbstractClarkeWrightAlgorithm;
 import com.github.liliumsoftware.optimization.clarkewright.Saving;
+import com.github.liliumsoftware.optimization.feasibility.FeasibilityChecker;
 import com.github.liliumsoftware.optimization.localsearch.LocalSearchAlgorithm;
 
 import java.util.ArrayList;
@@ -41,8 +42,12 @@ import java.util.List;
 public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPlan, TestNode> {
 
     private final TestNode destination;
+    private FeasibilityChecker<TestPlan> routeFeasibility;
     private TestPlan.Equality planEquality = TestPlan.Equality.VALUE;
     private boolean withoutOrigin;
+    private boolean singleWalk;
+    private boolean loadVeto;
+    private int vetoes;
 
     public TestClarkeWright(PathCostCalculation<TestPlan, TestNode, ?> costCalculation,
             TrackableAssignment<TestPlan, ?> trackableAssignment,
@@ -91,6 +96,51 @@ public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPl
     public TestClarkeWright withoutOriginStops() {
         this.withoutOrigin = true;
         return this;
+    }
+
+    /**
+     * Vetoes a merge whose combined customer count exceeds the largest capacity of the whole fleet: the assignment
+     * (a unit fits when its capacity is at least the customer count, see {@link CapacityRules}) would refuse it anyway,
+     * so the result is identical and the refused attempts no longer copy the plan list and run the assignment.
+     */
+    public TestClarkeWright withLoadVeto() {
+        this.loadVeto = true;
+        return this;
+    }
+
+    /**
+     * How many merges the load veto refused (not thread-safe across a parallel λ/β sweep; use one grid point).
+     */
+    public int vetoes() {
+        return vetoes;
+    }
+
+    @Override
+    protected boolean isMergeable(TestPlan firstPlan, TestPlan secondPlan) {
+        if (!loadVeto) {
+            return true;
+        }
+        int largest = trackableAssignment.getTrackables().stream()
+                .mapToInt(unit -> ((TestTrackable) unit).getCapacity()).max().orElse(0);
+        if (firstPlan.getCustomerCount() + secondPlan.getCustomerCount() > largest) {
+            vetoes++;
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Walks the savings exactly once, as versions before 3.2.0 did: a saving the assignment refuses is not tried
+     * again.
+     */
+    public TestClarkeWright singleWalk() {
+        this.singleWalk = true;
+        return this;
+    }
+
+    @Override
+    protected boolean isRejectedSavingRetried() {
+        return !singleWalk;
     }
 
     // ------------------------------------------------------------------ exposed internals
@@ -166,6 +216,23 @@ public final class TestClarkeWright extends AbstractClarkeWrightAlgorithm<TestPl
         TestPlan newPlan = new TestPlan(plan.getCode(), nodes, plan.getZone());
         newPlan.setEquality(planEquality);
         return newPlan;
+    }
+
+    // ------------------------------------------------------------------ route feasibility gate
+
+    /**
+     * Wires {@code checker} into the route feasibility gate ({@code isRouteFeasible}), the way a consumer enforces
+     * a route rule the resource assignment does not capture; without it the gate keeps the template's default, which
+     * accepts every route.
+     */
+    public TestClarkeWright withRouteFeasibility(FeasibilityChecker<TestPlan> checker) {
+        this.routeFeasibility = checker;
+        return this;
+    }
+
+    @Override
+    protected boolean isRouteFeasible(TestPlan plan) {
+        return routeFeasibility == null ? super.isRouteFeasible(plan) : routeFeasibility.getResult(plan).isFeasible();
     }
 
 }

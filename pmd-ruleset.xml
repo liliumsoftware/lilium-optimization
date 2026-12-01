@@ -1,0 +1,88 @@
+<?xml version="1.0"?>
+<!--
+    PMD rules for lilium-optimization (./mvnw verify -Panalysis). Checkstyle owns formatting, naming and Javadoc and
+    SpotBugs owns bytecode-level bug patterns, so this rule set is limited to source-level mistakes and performance
+    slips that neither of them sees. Whole categories are included and the rules that contradict a deliberate
+    convention of this code base are excluded, each with its reason, so that a new PMD rule is picked up automatically.
+    Design metrics (complexity, class size, Law of Demeter) are not gated: the algorithm templates are long by nature
+    and a threshold would only be tuned until it passes.
+-->
+<ruleset xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         name="lilium-optimization"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+    <description>Source-level bug and performance checks for the lilium-optimization main sources.</description>
+
+    <rule ref="category/java/errorprone.xml">
+        <!-- Plans are located by identity on purpose: Planable#equals may be by value, by code or by identity. -->
+        <exclude name="CompareObjectsWithEquals"/>
+        <!-- Flags cells[k++] = ... and the assigning arms of switch expressions; real slips of this kind
+             (if (a = b)) only compile for booleans and are reported by javac and Error Prone. -->
+        <exclude name="AssignmentInOperand"/>
+        <!-- 0, 1 and -1 in loop restarts and comparisons are not magic numbers. -->
+        <exclude name="AvoidLiteralsInIfCondition"/>
+        <!-- cancel()/interrupt() next to the flags of the same name is the public vocabulary of BaseAlgorithm. -->
+        <exclude name="AvoidFieldNameMatchingMethodName"/>
+        <!-- Dropping the int[] once the matrix is widened to long[] is the point of the assignment. -->
+        <exclude name="NullAssignment"/>
+    </rule>
+    <rule ref="category/java/bestpractices.xml">
+        <!-- "i = -1; break;" restarts a scan after an accepted move throughout the search loops. -->
+        <exclude name="AvoidReassigningLoopVariables"/>
+        <!-- "customers = new ArrayList<>(customers)" is the defensive-copy idiom of the entry points. -->
+        <exclude name="AvoidReassigningParameters"/>
+        <!-- SLF4J placeholders with a getter argument are cheap; the overridable getMessage hooks are guarded. -->
+        <exclude name="GuardLogStatement"/>
+        <!-- Would change public signatures (double[] accessors of the GeoJSON beans). -->
+        <exclude name="UseVarargs"/>
+        <!-- BaseAlgorithm is abstract to mark it as a base, although it has no abstract method. -->
+        <exclude name="AbstractClassWithoutAbstractMethod"/>
+        <!-- The hook interfaces are implemented by consumers as classes, not written as lambdas. -->
+        <exclude name="ImplicitFunctionalInterface"/>
+        <!-- Covered below with the list type that carries the idle-unit restriction allowed. -->
+        <exclude name="LooseCoupling"/>
+    </rule>
+    <rule ref="category/java/bestpractices.xml/LooseCoupling">
+        <properties>
+            <property name="allowedTypes"
+                      value="java.util.Properties,com.github.liliumsoftware.optimization.assignment.TrackableAssignment.HeldUnitsOnly"/>
+        </properties>
+    </rule>
+
+    <rule ref="category/java/multithreading.xml">
+        <!-- J2EE rule; the library has no container. -->
+        <exclude name="DoNotUseThreads"/>
+        <!-- Single-writer flags and safely published snapshots are exactly what volatile is for (see README). -->
+        <exclude name="AvoidUsingVolatile"/>
+        <!-- Flags every HashMap, including method-local ones. -->
+        <exclude name="UseConcurrentHashMap"/>
+        <!-- The stateful classes synchronize their short entry points as a whole, by design. -->
+        <exclude name="AvoidSynchronizedAtMethodLevel"/>
+    </rule>
+
+    <rule ref="category/java/performance.xml">
+        <!-- Every candidate move is built on fresh copies; that is the search's contract, not an oversight. -->
+        <exclude name="AvoidInstantiatingObjectsInLoops"/>
+        <!-- False positives: the loops convert int to long and Integer to int, which arraycopy cannot. -->
+        <exclude name="AvoidArrayLoops"/>
+        <!-- The varargs lint of javac rules out Collections.addAll at the flagged sites (see the comments there). -->
+        <exclude name="UseArraysAsList"/>
+    </rule>
+
+    <!-- From the design category only the rules that point at a likely mistake rather than at a metric. -->
+    <rule ref="category/java/design.xml/AvoidRethrowingException"/>
+    <rule ref="category/java/design.xml/AvoidThrowingNewInstanceOfSameException"/>
+    <rule ref="category/java/design.xml/AvoidThrowingNullPointerException"/>
+    <rule ref="category/java/design.xml/AvoidThrowingRawExceptionTypes"/>
+    <rule ref="category/java/design.xml/DoNotExtendJavaLangError"/>
+    <rule ref="category/java/design.xml/ExceptionAsFlowControl"/>
+    <rule ref="category/java/design.xml/FinalFieldCouldBeStatic"/>
+    <rule ref="category/java/design.xml/LogicInversion"/>
+    <rule ref="category/java/design.xml/SimplifiedTernary"/>
+    <rule ref="category/java/design.xml/SimplifyConditional"/>
+    <rule ref="category/java/design.xml/SingularField"/>
+    <rule ref="category/java/design.xml/UselessOverridingMethod"/>
+    <rule ref="category/java/design.xml/InstantiableUtilityClass"/>
+
+</ruleset>

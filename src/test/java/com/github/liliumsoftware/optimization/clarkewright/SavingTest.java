@@ -43,6 +43,34 @@ class SavingTest {
     private final TestNode i = TestNode.customer("I", 0, 10, 1);
     private final TestNode j = TestNode.customer("J", 0, 30, 1);
 
+    private static String describe(Saving saving) {
+        return saving.origin().getCode() + saving.destination().getCode() + "=" + saving.value();
+    }
+
+    /**
+     * A construction over a direction-dependent matrix: Manhattan distance, doubled when travelling "down"
+     * (decreasing y), so the two orientations of a pair save different amounts.
+     */
+    private static TestClarkeWright downCostsDouble(TestNode... nodes) {
+        PathCostCalculation<TestPlan, TestNode, Long> calculation = new PathCostCalculation<>(
+                OptimizationType.NO_RESTRICTION, Map.of()) {
+            @Override
+            protected Long[][] getCostMatrix(List<TestNode> coordinates) {
+                Long[][] matrix = new Long[coordinates.size()][coordinates.size()];
+                for (int r = 0; r < coordinates.size(); r++) {
+                    for (int c = 0; c < coordinates.size(); c++) {
+                        long base = coordinates.get(r).manhattanTo(coordinates.get(c));
+                        matrix[r][c] = coordinates.get(c).getY() < coordinates.get(r).getY() ? 2 * base : base;
+                    }
+                }
+                return matrix;
+            }
+        };
+        calculation.initializeCostMatrix(List.of(nodes));
+        return new TestClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("T", 9))),
+                new NoOpLocalSearch(), null, OptimizationType.NO_RESTRICTION);
+    }
+
     private TestClarkeWright clarkeWright() {
         return clarkeWright(List.of(origin, i, j));
     }
@@ -105,6 +133,10 @@ class SavingTest {
         assertThat(savings).hasSize(6);
         assertThat(savings).noneSatisfy(saving ->
                 assertThat(saving.origin().getCode()).isEqualTo(saving.destination().getCode()));
+        // On a line through the depot the saving of a pair is twice the distance of the nearer one (the way out and
+        // back they share): J-K 60, every pair with I 20. Best first, ties by origin code, then in list order.
+        assertThat(savings).extracting(SavingTest::describe)
+                .containsExactly("JK=60.0", "KJ=60.0", "IJ=20.0", "IK=20.0", "JI=20.0", "KI=20.0");
     }
 
     @Test
@@ -114,11 +146,7 @@ class SavingTest {
         // The origin is excluded even when it is handed in among the customers.
         List<Saving> savings = cw.savings(origin, List.of(origin, i, j), 1.0, 0);
 
-        assertThat(savings).hasSize(2);
-        assertThat(savings).allSatisfy(saving -> {
-            assertThat(saving.origin().getCode()).isNotEqualTo("O");
-            assertThat(saving.destination().getCode()).isNotEqualTo("O");
-        });
+        assertThat(savings).extracting(SavingTest::describe).containsExactly("IJ=20.0", "JI=20.0");
     }
 
     @Test
@@ -129,8 +157,9 @@ class SavingTest {
         List<Saving> savings = cw.savings(origin, List.of(i, j, near), 1.0, 0);
 
         assertThat(savings).isSortedAccordingTo((left, right) -> Double.compare(right.value(), left.value()));
-        assertThat(savings.getFirst().value()).isEqualTo(
-                savings.stream().mapToDouble(Saving::value).max().orElseThrow());
+        // I(0,10), J(0,30), N(0,12): J and N share 12 out and 12 back (24), every pair with I shares 10 each way.
+        assertThat(savings).extracting(SavingTest::describe)
+                .containsExactly("JN=24.0", "NJ=24.0", "IJ=20.0", "IN=20.0", "JI=20.0", "NI=20.0");
     }
 
     @Test
@@ -160,6 +189,27 @@ class SavingTest {
     }
 
     @Test
+    void theSavingsListBlendsBothOrientationsAndTriesTheBetterOneFirst() {
+        // Where the two orientations differ, beta must show in the list: with "down costs double" and lambda 0.5 the
+        // plain savings are s(P,Q) = 20 + 30 − 10 = 40 and s(Q,P) = 60 + 10 − 20 = 50 (see the test below).
+        //   beta 0    : the plain values, Q-P (50) before P-Q (40)
+        //   beta 0.5  : both 45, and the orientation with the better plain saving, Q-P, still first although P sorts
+        //               before Q
+        //   beta 0.25 : both 0.25 · 50 + 0.75 · 40 = 42.5
+        TestNode o = TestNode.origin("O", 0, 0);
+        TestNode p = TestNode.customer("P", 0, 10, 1);
+        TestNode q = TestNode.customer("Q", 0, 30, 1);
+        TestClarkeWright cw = downCostsDouble(o, p, q);
+
+        assertThat(cw.savings(o, List.of(p, q), 0.5, 0)).extracting(SavingTest::describe)
+                .containsExactly("QP=50.0", "PQ=40.0");
+        assertThat(cw.savings(o, List.of(p, q), 0.5, 0.5)).extracting(SavingTest::describe)
+                .containsExactly("QP=45.0", "PQ=45.0");
+        assertThat(cw.savings(o, List.of(p, q), 0.5, 0.25)).extracting(SavingTest::describe)
+                .containsExactly("QP=42.5", "PQ=42.5");
+    }
+
+    @Test
     void savingRendersItsPairAndValueForLogging() {
         assertThat(new Saving(i, j, 12.5).toString())
                 .contains("I").contains("J").contains("12.5");
@@ -172,23 +222,7 @@ class SavingTest {
         TestNode o = TestNode.origin("O", 0, 0);
         TestNode p = TestNode.customer("P", 0, 10, 1);
         TestNode q = TestNode.customer("Q", 0, 30, 1);
-        PathCostCalculation<TestPlan, TestNode, Long> calculation = new PathCostCalculation<>(
-                OptimizationType.NO_RESTRICTION, Map.of()) {
-            @Override
-            protected Long[][] getCostMatrix(List<TestNode> nodes) {
-                Long[][] matrix = new Long[nodes.size()][nodes.size()];
-                for (int r = 0; r < nodes.size(); r++) {
-                    for (int c = 0; c < nodes.size(); c++) {
-                        long base = nodes.get(r).manhattanTo(nodes.get(c));
-                        matrix[r][c] = nodes.get(c).getY() < nodes.get(r).getY() ? 2 * base : base;
-                    }
-                }
-                return matrix;
-            }
-        };
-        calculation.initializeCostMatrix(List.of(o, p, q));
-        TestClarkeWright cw = new TestClarkeWright(calculation, new TestAssignment(List.of(new TestTrackable("T", 9))),
-                new NoOpLocalSearch(), null, OptimizationType.NO_RESTRICTION);
+        TestClarkeWright cw = downCostsDouble(o, p, q);
 
         double spq = cw.savingValue(o, p, q, 1.0);   // c(P,O)=2*10 + c(O,Q)=30 - c(P,Q)=20  = 30
         double sqp = cw.savingValue(o, q, p, 1.0);   // c(Q,O)=2*30 + c(O,P)=10 - c(Q,P)=2*20 = 30

@@ -1,0 +1,60 @@
+<figure class="lo-figure lo-diagram">
+    <svg aria-labelledby="dg-pipeline-title dg-pipeline-desc" class="lo-dg" role="img" viewBox="0 0 760 214"><title
+            id="dg-pipeline-title">The canonical pipeline</title>
+        <desc id="dg-pipeline-desc">Customers go through Clarke-Wright with 2-opt, then exchange, relocate, destroy and
+            repair, merge and optionally ALNS, and come out as plans. Every step shares the cost model, the resource
+            assignment and your route rule.
+        </desc>
+        <defs>
+            <marker id="dg-pipeline-arrow" markerHeight="7" markerWidth="7" orient="auto-start-reverse" refX="9"
+                    refY="5"
+                    viewBox="0 0 10 10">
+                <path class="lo-dg-head" d="M0 0L10 5L0 10z"/>
+            </marker>
+        </defs>
+        <path class="lo-dg-route" d="M40 78L622 78" style=""/>
+        <path class="lo-dg-route lo-dg-dashed" d="M622 78L719 78" style=""/>
+        <rect class="lo-dg-depot" height="22" rx="6" width="22" x="29" y="67"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="40" y="46">Customers</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="40" y="112">your input</text>
+        <circle class="lo-dg-ring" cx="137" cy="78" r="11"/>
+        <circle cx="137" cy="78" r="8" style="fill:var(--lo-v1)"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="137" y="46">Clarke-Wright</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="137" y="112">+ 2-opt</text>
+        <circle class="lo-dg-ring" cx="234" cy="78" r="11"/>
+        <circle cx="234" cy="78" r="8" style="fill:var(--lo-v2)"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="234" y="46">Exchange</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="234" y="112">swap stops</text>
+        <circle class="lo-dg-ring" cx="331" cy="78" r="11"/>
+        <circle cx="331" cy="78" r="8" style="fill:var(--lo-v3)"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="331" y="46">Relocate</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="331" y="112">move stops</text>
+        <circle class="lo-dg-ring" cx="428" cy="78" r="11"/>
+        <circle cx="428" cy="78" r="8" style="fill:var(--lo-v4)"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="428" y="46">Destroy &amp; repair
+        </text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="428" y="112">larger moves</text>
+        <circle class="lo-dg-ring" cx="525" cy="78" r="11"/>
+        <circle cx="525" cy="78" r="8" style="fill:var(--lo-v5)"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="525" y="46">Merge</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="525" y="112">fewer vehicles</text>
+        <circle class="lo-dg-ring" cx="622" cy="78" r="11"/>
+        <circle cx="622" cy="78" r="8" style="fill:var(--lo-v6)"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="622" y="46">ALNS</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="622" y="112">optional</text>
+        <rect class="lo-dg-depot" height="22" rx="6" width="22" x="708" y="67"/>
+        <text class="" font-size="13.8" font-weight="700" text-anchor="middle" x="719" y="46">Plans</text>
+        <text class="lo-dg-muted" font-size="12.6" text-anchor="middle" x="719" y="112">your output</text>
+        <text class="lo-dg-muted" font-size="12.6" font-weight="700" text-anchor="start" x="20" y="160">Shared by every
+            step
+        </text>
+        <rect class="lo-dg-box" height="30" rx="8" width="180" x="20" y="172"/>
+        <text class="lo-dg-mono" font-size="12.6" text-anchor="middle" x="110" y="192">PathCostCalculation</text>
+        <rect class="lo-dg-box" height="30" rx="8" width="180" x="212" y="172"/>
+        <text class="lo-dg-mono" font-size="12.6" text-anchor="middle" x="302" y="192">TrackableAssignment</text>
+        <rect class="lo-dg-box" height="30" rx="8" width="180" x="404" y="172"/>
+        <text class="lo-dg-mono" font-size="12.6" text-anchor="middle" x="494" y="192">FeasibilityChecker</text>
+    </svg>
+    <figcaption>Construct, divide the work, escape the local optimum, consolidate, and search wider when time allows.
+    </figcaption>
+</figure>

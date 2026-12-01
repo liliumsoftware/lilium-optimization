@@ -125,6 +125,8 @@ indent_size = 4
 indent_style = space
 indent_size = 4
 ij_xml_space_inside_empty_tag = true
+# The release plugin writes the project namespace declarations on a single line.
+ij_xml_attribute_wrap = off
 
 [*.{yml,yaml}]
 indent_style = space

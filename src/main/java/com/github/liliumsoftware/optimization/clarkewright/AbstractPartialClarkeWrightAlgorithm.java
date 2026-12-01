@@ -54,6 +54,12 @@ import java.util.stream.Collectors;
  * call and is handed explicitly to the parallel sweep workers, so concurrent {@code apply} calls on one instance with
  * independent inputs cannot see each other's pool.
  *
+ * <p><strong>Algorithm.</strong> The construction is the parallel, directed Clarke-Wright savings heuristic of the
+ * parent class, run on a restricted pool; the hand-over search around it is a first-improvement scan over ordered unit
+ * pairs that accepts on "at least one more plan", not on cost. Deterministic; neither part is optimal. Each hand-over
+ * probe copies every plan and runs a full construction for the uncovered customers, so the search costs up to
+ * O(u²) constructions per accepted hand-over for u units.
+ *
  * @param <P> the plan/route type
  * @param <N> the node/stop type
  * @param <T> the resource type
@@ -62,7 +68,11 @@ import java.util.stream.Collectors;
 public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P, N, T>, N extends Nodeable<N>,
         T extends Trackable<T>> extends AbstractClarkeWrightAlgorithm<P, N> {
 
-    private final TrackableAssignment<P, T> trackableAssignment;
+    /**
+     * The assignment with its resource type; named differently from the inherited
+     * {@link AbstractClarkeWrightAlgorithm#trackableAssignment} so that it does not hide that field from subclasses.
+     */
+    private final TrackableAssignment<P, T> assignment;
     /**
      * The restricted pool of the {@link #apply} call running on the current thread. Thread-local rather than an
      * instance field so that independent {@code apply} calls on a shared instance cannot see each other's pool.
@@ -85,7 +95,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
             TrackableAssignment<P, T> trackableAssignment,
             LocalSearchAlgorithm<P> localSearchAlgorithm) {
         super(costCalculation, trackableAssignment, localSearchAlgorithm);
-        this.trackableAssignment = trackableAssignment;
+        this.assignment = trackableAssignment;
     }
 
     /**
@@ -103,7 +113,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
             LocalSearchAlgorithm<P> localSearchAlgorithm,
             OptimizationType optimizationType) {
         super(costCalculation, trackableAssignment, localSearchAlgorithm, optimizationType);
-        this.trackableAssignment = trackableAssignment;
+        this.assignment = trackableAssignment;
     }
 
     /**
@@ -123,7 +133,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
             LocalSearchAlgorithm<P> localSearchAlgorithm,
             OptimizationType optimizationType, List<Double> lambdas) {
         super(costCalculation, trackableAssignment, localSearchAlgorithm, optimizationType, lambdas);
-        this.trackableAssignment = trackableAssignment;
+        this.assignment = trackableAssignment;
     }
 
     /**
@@ -146,7 +156,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
             OptimizationType optimizationType,
             List<Double> lambdas, List<Double> betas) {
         super(costCalculation, trackableAssignment, localSearchAlgorithm, optimizationType, lambdas, betas);
-        this.trackableAssignment = trackableAssignment;
+        this.assignment = trackableAssignment;
     }
 
     /**
@@ -165,12 +175,13 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
      * {@code j} and {@link TrackableAssignment#assignWithTrackable} gives unit {@code j} to that plan, then the
      * customers of {@code customers} whose code no plan serves are planned with {@link #plan} on the units no plan
      * holds afterwards (unit {@code i} among them). All of this happens on deep copies of {@code plans}. If the
-     * re-planning returns at least one plan, the contents of {@code plans} are replaced by the copies followed by the
-     * new plans and the scan restarts from the first pair; the result is accepted whatever its cost. Otherwise the
-     * attempt is discarded. Each accepted hand-over adds at least one resource-holding plan, so the scan ends once no
-     * pair yields a new plan. When no plan holds a resource (or the fleet has fewer than two units) the hand-over
-     * search leaves {@code plans} unchanged. Plans without a resource are carried along (as copies after an accepted
-     * hand-over); their customers count as covered. Customers the new plans cannot serve stay unplanned.
+     * re-planning returns at least one plan and {@link #isRouteFeasible} accepts the handed-over plan with its new unit
+     * (the new plans have passed it inside {@link #plan}), the contents of {@code plans} are replaced by the copies
+     * followed by the new plans and the scan restarts from the first pair; the result is accepted whatever its cost.
+     * Otherwise the attempt is discarded. Each accepted hand-over adds at least one resource-holding plan, so the scan
+     * ends once no pair yields a new plan. When no plan holds a resource (or the fleet has fewer than two units) the
+     * hand-over search leaves {@code plans} unchanged. Plans without a resource are carried along (as copies after an
+     * accepted hand-over); their customers count as covered. Customers the new plans cannot serve stay unplanned.
      *
      * <p>{@code cancel()} aborts with a {@link com.github.liliumsoftware.optimization.exception.CancelException};
      * {@code interrupt()} stops further hand-overs (and skips the free-unit step when it arrives before it) and returns
@@ -200,7 +211,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
         // An interrupt skips this step like a hand-over: the plans are returned as they are.
         if (!unplanned.isEmpty() && !isInterrupted()) {
             // Free units first: the units no plan holds may serve the uncovered customers without any hand-over.
-            List<T> free = trackableAssignment.getCurrentTrackables().stream()
+            List<T> free = assignment.getCurrentTrackables().stream()
                     .filter(t -> plans.stream().noneMatch(p -> t.equals(p.getTrackable())))
                     .collect(Collectors.toList());
             if (!free.isEmpty()) {
@@ -215,7 +226,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
                 }
             }
         }
-        List<T> trackables = trackableAssignment.getTrackables();
+        List<T> trackables = assignment.getTrackables();
         for (int i = 0; i < trackables.size(); i++) {
             int index = i;
             for (int j = 0; j < trackables.size(); j++) {
@@ -228,16 +239,18 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
                 if (isInterrupted()) {
                     return plans;
                 }
-                List<P> tempPlans = plans.stream().map(P::copy).collect(Collectors.toList());
+                List<P> tempPlans = plans.stream().map(Planable::copy).collect(Collectors.toList());
                 Optional<P> plan = tempPlans.stream().filter(p -> trackables.get(index).equals(p.getTrackable()))
                         .findAny();
                 T freeTrackable = trackables.get(j);
                 if (plan.isPresent() && tempPlans.stream().noneMatch(p -> freeTrackable.equals(p.getTrackable()))
-                        && trackableAssignment.assignWithTrackable(plan.get(), freeTrackable)) {
+                        && assignment.assignWithTrackable(plan.get(), freeTrackable)) {
                     this.trackables.set(trackables.stream().filter(t -> tempPlans.stream()
                             .noneMatch(p -> t.equals(p.getTrackable()))).collect(Collectors.toList()));
                     List<P> newPlans = plan(origin, getUnplannedNodes(tempPlans, customers));
-                    if (!newPlans.isEmpty()) {
+                    // the handed-over plan keeps its stops but changed its resource: the gate judges it with the new
+                    // one, once the hand-over would otherwise be accepted
+                    if (!newPlans.isEmpty() && isRouteFeasible(plan.get())) {
                         plans.clear();
                         plans.addAll(tempPlans);
                         plans.addAll(newPlans);
@@ -307,8 +320,8 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
      */
     protected List<P> mergePlans(List<P> plans, List<Saving> savings, List<T> pool) {
         List<T> free = withoutUnitsOf(pool, fixedPlans());
-        return mergePlans(plans, savings, merged -> trackableAssignment.assignWithTrackables(merged, free),
-                (kept, plan) -> trackableAssignment.assignWithTrackables(kept, plan, free));
+        return mergePlans(plans, savings, merged -> assignment.assignWithTrackables(merged, free),
+                (kept, plan) -> assignment.assignWithTrackables(kept, plan, free));
     }
 
     /**
@@ -316,7 +329,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
      */
     @Override
     boolean canTakePart(List<P> plans, List<P> fixed) {
-        return trackableAssignment.assignWithTrackables(plans, withoutUnitsOf(partialTrackables(), fixed));
+        return assignment.assignWithTrackables(plans, withoutUnitsOf(partialTrackables(), fixed));
     }
 
     /**
@@ -327,7 +340,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
             return pool;
         }
         List<T> free = new ArrayList<>(pool);
-        free.removeAll(plans.stream().map(P::getTrackable).toList());
+        free.removeAll(plans.stream().map(Planable::getTrackable).toList());
         return free;
     }
 
@@ -342,7 +355,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
      */
     protected List<T> partialTrackables() {
         List<T> pool = trackables.get();
-        return pool == null ? trackableAssignment.getCurrentTrackables() : pool;
+        return pool == null ? assignment.getCurrentTrackables() : pool;
     }
 
     /**
@@ -351,6 +364,7 @@ public abstract class AbstractPartialClarkeWrightAlgorithm<P extends Planable<P,
      * @param plans the plans after the hand-over
      * @return the message
      */
+    @Override
     protected String getMessage(List<P> plans) {
         return "PartialClarkeWright " + plans.size() + " plans";
     }

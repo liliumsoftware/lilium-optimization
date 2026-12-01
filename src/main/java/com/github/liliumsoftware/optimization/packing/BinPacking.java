@@ -52,6 +52,11 @@ import java.util.stream.IntStream;
  * <p>Holds no mutable state besides the container reference: one instance may be used from several threads as long
  * as the container and the bins are not mutated concurrently.
  *
+ * <p><strong>Algorithm.</strong> A level ("shelf") heuristic in the first-fit-decreasing family: bins are taken by
+ * decreasing footprint, rows are filled along the container length, rows stack across the width and levels stack
+ * upwards. Deterministic and fast, and a heuristic: it can leave out bins that an exact three-dimensional packing would
+ * fit, so {@link #isValid} answering {@code false} and {@link #getCount} do not prove that no better packing exists.
+ *
  * @param <C> the container type
  * @param <B> the bin type
  */
@@ -139,13 +144,25 @@ public class BinPacking<C extends Container<C>, B extends Bin<B>> {
         // Placed bins are tracked by their position in the sorted input, never by equals: two equal bins (e.g. records
         // of the same size) are two boxes to place.
         boolean[] placed = new boolean[bins.size()];
+        // The shortest side of any bin: a row with less length or width left can take no bin in either orientation,
+        // so its scan ends there. Together with skipping the already placed prefix this keeps a row from rescanning
+        // every bin, which made packing many small bins quadratic; the placements are the same.
+        int shortestSide = Integer.MAX_VALUE;
+        for (B bin : bins) {
+            shortestSide = Math.min(shortestSide, Math.min(bin.getLength(), bin.getWidth()));
+        }
+        int firstUnplaced = 0;
         while (true) {
             int cutWidth = 0;
             int deltaLength = container.getLength();
             int xbl = 0;
             int placedBefore = positions.size();
 
-            for (int k = 0; k < bins.size(); k++) {
+            while (firstUnplaced < bins.size() && placed[firstUnplaced]) {
+                firstUnplaced++;
+            }
+            for (int k = firstUnplaced; k < bins.size() && deltaLength >= shortestSide
+                    && deltaWidth >= shortestSide; k++) {
                 if (placed[k]) {
                     continue;
                 }

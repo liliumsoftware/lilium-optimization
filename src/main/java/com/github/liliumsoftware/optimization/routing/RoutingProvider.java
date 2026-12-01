@@ -115,7 +115,10 @@ public class RoutingProvider implements AutoCloseable {
      */
     public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(30);
     /**
-     * Pass as the request timeout to wait for every answer without a bound ({@link Duration#ZERO}).
+     * Pass as the request timeout to wait for every answer without a bound ({@link Duration#ZERO}). A timeout too long
+     * to be counted in nanoseconds (about 292 years or more, for example
+     * {@link java.time.temporal.ChronoUnit#FOREVER ChronoUnit.FOREVER}{@code .getDuration()}) means the same and is
+     * treated as this value.
      */
     public static final Duration NO_REQUEST_TIMEOUT = Duration.ZERO;
     /**
@@ -131,6 +134,14 @@ public class RoutingProvider implements AutoCloseable {
      * Pass as the response limit to read response bodies of any size ({@code 0}).
      */
     public static final long NO_RESPONSE_LIMIT = 0;
+    /**
+     * The longest timeout {@link CompletableFuture#get(long, TimeUnit)} can count: {@link Long#MAX_VALUE} nanoseconds.
+     */
+    private static final Duration LONGEST_TIMEOUT = Duration.ofNanos(Long.MAX_VALUE);
+    /**
+     * How much server-supplied text an exception message or a log line quotes at most.
+     */
+    private static final int MAX_QUOTED_CHARS = 200;
     /**
      * Coordinate formatter: up to 15 fraction digits, always a {@code '.'} decimal separator and no grouping,
      * whatever the JVM's default locale is. {@link DecimalFormat} is not thread-safe, so one instance per thread. The
@@ -279,7 +290,8 @@ public class RoutingProvider implements AutoCloseable {
     }
 
     /**
-     * Fails fast on a base URL no request could ever be sent to, instead of failing every call later.
+     * Fails fast on a base URL no request could ever be sent to, or that would misroute every request, instead of
+     * failing every call later; returns it without trailing slashes, since the request path starts with one.
      */
     private static String requireHttpUrl(String routingServiceUrl) {
         Objects.requireNonNull(routingServiceUrl, "routingServiceUrl");
@@ -290,11 +302,20 @@ public class RoutingProvider implements AutoCloseable {
             throw new IllegalArgumentException("routingServiceUrl is not a valid URL: " + routingServiceUrl, e);
         }
         String scheme = uri.getScheme();
-        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme) || uri.getHost() == null) {
+        if ((!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) || uri.getHost() == null) {
             throw new IllegalArgumentException("routingServiceUrl must be an absolute http or https URL with a host,"
                     + " was " + routingServiceUrl);
         }
-        return routingServiceUrl;
+        // The request path is appended to this URL, so a query or fragment would swallow it.
+        if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw new IllegalArgumentException("routingServiceUrl must not have a query or a fragment, was "
+                    + routingServiceUrl);
+        }
+        int end = routingServiceUrl.length();
+        while (end > 0 && routingServiceUrl.charAt(end - 1) == '/') {
+            end--;
+        }
+        return routingServiceUrl.substring(0, end);
     }
 
     private static Duration nonNegative(Duration requestTimeout) {
@@ -302,7 +323,8 @@ public class RoutingProvider implements AutoCloseable {
         if (requestTimeout.isNegative()) {
             throw new IllegalArgumentException("requestTimeout must not be negative, was " + requestTimeout);
         }
-        return requestTimeout;
+        // Duration#toNanos overflows beyond Long.MAX_VALUE nanoseconds; a wait that long is no bound at all.
+        return requestTimeout.compareTo(LONGEST_TIMEOUT) > 0 ? NO_REQUEST_TIMEOUT : requestTimeout;
     }
 
     private static long nonNegative(long maxResponseBytes) {
@@ -351,13 +373,31 @@ public class RoutingProvider implements AutoCloseable {
         return path.toString();
     }
 
+    /**
+     * Server-supplied text as an exception message or a log line may quote it: at most {@link #MAX_QUOTED_CHARS}
+     * characters (the total length is appended when it was longer) and no control characters, so a hostile or broken
+     * server can neither bloat a message nor forge log lines.
+     */
+    private static String quoted(String text) {
+        StringBuilder quoted = new StringBuilder(Math.min(text.length(), MAX_QUOTED_CHARS) + 32);
+        for (int i = 0; i < text.length() && i < MAX_QUOTED_CHARS; i++) {
+            char c = text.charAt(i);
+            quoted.append(Character.isISOControl(c) ? ' ' : c);
+        }
+        if (text.length() > MAX_QUOTED_CHARS) {
+            quoted.append("… (").append(text.length()).append(" characters)");
+        }
+        return quoted.toString();
+    }
+
     private static JsonNode field(JsonNode route, String name) throws RoutingException {
         JsonNode value = route.get(name);
         if (value == null || value.isNull()) {
             throw new RoutingException("Routing service response has no route " + name);
         }
         if (!value.isNumber()) {
-            throw new RoutingException("Routing service response route " + name + " is not a number: " + value);
+            throw new RoutingException("Routing service response route " + name + " is not a number: "
+                    + quoted(value.toString()));
         }
         return value;
     }
@@ -434,6 +474,27 @@ public class RoutingProvider implements AutoCloseable {
     }
 
     /**
+     * A route geometry a caller can draw: at least one position, every position present with a finite longitude and
+     * latitude. Jackson binds {@code "coordinates": null}, a {@code null} position and a quoted {@code "NaN"} without
+     * complaint, so the answer is checked like every other number the server sends.
+     */
+    private static LineString requireUsable(LineString route) throws RoutingException {
+        List<LngLatAlt> positions = route == null ? null : route.getCoordinates();
+        if (positions == null || positions.isEmpty()) {
+            throw new RoutingException("Routing service response route geometry has no coordinates");
+        }
+        for (int i = 0; i < positions.size(); i++) {
+            LngLatAlt position = positions.get(i);
+            if (position == null || !Double.isFinite(position.getLongitude())
+                    || !Double.isFinite(position.getLatitude())) {
+                throw new RoutingException("Routing service response route geometry position " + i
+                        + " is not a pair of finite numbers");
+            }
+        }
+        return route;
+    }
+
+    /**
      * The request URL {@code base/service/v1/driving/lon,lat;…}; for an empty list the bare
      * {@code base/service/v1/driving}, without a trailing slash, for every service alike.
      */
@@ -452,7 +513,8 @@ public class RoutingProvider implements AutoCloseable {
      * @throws IllegalArgumentException if a point is {@code null}, has no coordinates or has an invalid coordinate
      * @throws RoutingException         if the exchange fails, times out or is interrupted, on a non-200 answer, an
      *                                  unparseable body, or a body without a route geometry or whose geometry is not a
-     *                                  GeoJSON {@code LineString}
+     *                                  GeoJSON {@code LineString} with at least one position, every position a pair of
+     *                                  finite numbers
      */
     public LineString getRoute(Point start, Point end) throws RoutingException {
         String request = requestUrl("route", Arrays.asList(start, end)) + "?geometries=geojson&overview=full";
@@ -463,8 +525,9 @@ public class RoutingProvider implements AutoCloseable {
             if (geometry == null || geometry.isNull()) {
                 throw new RoutingException("Routing service response has no route geometry");
             }
-            return this.mapper.convertValue(geometry, new TypeReference<>() {
+            LineString route = this.mapper.convertValue(geometry, new TypeReference<>() {
             });
+            return requireUsable(route);
         } catch (JacksonException e) {
             throw new RoutingException("Routing request failed", e);
         }
@@ -602,7 +665,7 @@ public class RoutingProvider implements AutoCloseable {
             } else {
                 JsonNode cell = parser.readValueAsTree();   // consumes the value; it is printed as JSON
                 firstFault = new RoutingException("Routing service durations table cell " + i + "," + j
-                        + " is not a number: " + cell);
+                        + " is not a number: " + quoted(cell.toString()));
             }
         }
         if (cells != expected) {
@@ -738,7 +801,10 @@ public class RoutingProvider implements AutoCloseable {
         }
         if (response.statusCode() != 200) {
             if (log.isDebugEnabled()) {
-                log.debug("Routing service response {}", new String(response.body(), StandardCharsets.UTF_8));
+                byte[] body = response.body();
+                // 4 bytes per character at most: decode no more than can be quoted
+                log.debug("Routing service response ({} bytes) {}", body.length, quoted(new String(body, 0,
+                        Math.min(body.length, 4 * MAX_QUOTED_CHARS + 4), StandardCharsets.UTF_8)));
             }
             throw new RoutingException("Routing service returned status " + response.statusCode());
         }

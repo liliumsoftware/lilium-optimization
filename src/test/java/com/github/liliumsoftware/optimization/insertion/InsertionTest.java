@@ -77,7 +77,11 @@ class InsertionTest {
         TestInsertionCandidate candidate = insertion.getBestInsertionCandidate(List.of(plan), far);
         assertThat(candidate.getDeltaCost())
                 .isEqualTo(Objects.requireNonNull(candidate.getCandidatePlan()).getCost() - originalCost);
-        assertThat(candidate.getDeltaCost()).isPositive();
+        // O-A-B costs 30. F(0,100) in front of A: 100 + 90 + 20 = 210 (+180); between A and B: 10 + 90 + 70 = 170
+        // (+140); behind B: 30 + 70 = 100 (+70). The cheapest slot is the last one.
+        assertThat(originalCost).isEqualTo(30);
+        assertThat(candidate.getDeltaCost()).isEqualTo(70);
+        assertThat(candidate.getCandidatePlan().getNodes()).containsExactly(origin, a, b, far);
     }
 
     @Test
@@ -111,8 +115,10 @@ class InsertionTest {
         TestInsertion insertion = new TestInsertion(calc, new AlwaysFeasibleChecker(), false);
 
         List<TestNode> inserted = insertion.insert(plans, List.of(b, c));
-        assertThat(inserted).containsExactlyInAnyOrder(b, c);
-        assertThat(plans.getFirst().getNodes()).contains(b, c);
+        // Cheapest mode places the batch in its own order. B behind A adds 10 (in front of A: 20 + 10 − 10 = 20);
+        // C behind B adds 10 (between A and B 20, in front of A 40).
+        assertThat(inserted).containsExactly(b, c);
+        assertThat(plans.getFirst().getNodes()).containsExactly(origin, a, b, c);
     }
 
     @Test
@@ -128,7 +134,12 @@ class InsertionTest {
             List<TestPlan> plans = new ArrayList<>(List.of(plan));
             List<TestNode> inserted = new TestInsertion(calc, new AlwaysFeasibleChecker(), regret)
                     .insert(plans, List.of(b, c));
-            assertThat(inserted).as("regret=%s", regret).containsExactlyInAnyOrder(b, c);
+            // B(5,5) into O-A(0,10): in front of A 10 + 10 − 10 = 10, behind A 10: a tie, the earlier slot wins, O-B-A.
+            // C(20,2) then: in front of B 22 + 18 − 10 = 30, between B and A 18 + 28 − 10 = 36, behind A 28: O-B-A-C.
+            // With a single plan every regret is 0 and the cheaper insertion goes first: B (10) before C (28 behind
+            // A in the original plan), so both policies place B, then C.
+            assertThat(inserted).as("regret=%s", regret).containsExactly(b, c);
+            assertThat(plans.getFirst().getNodes()).as("regret=%s", regret).containsExactly(origin, b, a, c);
         }
     }
 
