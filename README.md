@@ -468,8 +468,8 @@ artifact, whose only runtime dependencies are SLF4J and, optionally, Jackson.
 The artifact is not on Maven Central, so the API check needs the baseline release in the local repository once:
 
 ```bash
-git worktree add ../lilium-optimization-3.1.0 v3.1.0
-(cd ../lilium-optimization-3.1.0 && ./mvnw install -DskipTests)
+git worktree add ../lilium-optimization-3.2.0 v3.2.0
+(cd ../lilium-optimization-3.2.0 && ./mvnw install -DskipTests)
 ./mvnw verify -Papi-compat -DskipTests
 ```
 

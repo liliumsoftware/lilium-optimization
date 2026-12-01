@@ -92,7 +92,7 @@
         <revapi-java.version>0.28.4</revapi-java.version>
         <!-- The released version the api-compat profile compares the public API with; it must be in the local
              repository (the artifact is not on Maven Central): build the tag with ./mvnw install -DskipTests. -->
-        <api.baseline.version>3.1.0</api.baseline.version>
+        <api.baseline.version>3.2.0</api.baseline.version>
         <!-- Coverage the coverage profile requires of the whole library (ratios). -->
         <jacoco.minimum.line>0.975</jacoco.minimum.line>
         <jacoco.minimum.branch>0.96</jacoco.minimum.branch>
