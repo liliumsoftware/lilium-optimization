@@ -7,9 +7,9 @@
     Design metrics (complexity, class size, Law of Demeter) are not gated: the algorithm templates are long by nature
     and a threshold would only be tuned until it passes.
 -->
-<ruleset name="lilium-optimization"
+<ruleset xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         name="lilium-optimization"
          xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
 
     <description>Source-level bug and performance checks for the lilium-optimization main sources.</description>
@@ -83,6 +83,6 @@
     <rule ref="category/java/design.xml/SimplifyConditional"/>
     <rule ref="category/java/design.xml/SingularField"/>
     <rule ref="category/java/design.xml/UselessOverridingMethod"/>
-    <rule ref="category/java/design.xml/UseUtilityClass"/>
+    <rule ref="category/java/design.xml/InstantiableUtilityClass"/>
 
 </ruleset>

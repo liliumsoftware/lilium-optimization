@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.github.liliumsoftware</groupId>
@@ -13,7 +14,7 @@
         moves, merge and balance operators, k-medoids seeding, resource assignment, zone partitioning, a shelf
         bin-packing heuristic and an OSRM/GeoJSON routing client.
     </description>
-    <url>https://github.com/liliumsoftware/lilium-optimization</url>
+    <url>https://liliumsoftware.github.io/lilium-optimization/</url>
 
     <organization>
         <name>Lilium Software</name>
@@ -66,7 +67,7 @@
         <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
         <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
         <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
-        <exec-maven-plugin.version>3.7.0</exec-maven-plugin.version>
+        <exec-maven-plugin.version>3.8.0</exec-maven-plugin.version>
         <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
         <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
         <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
@@ -74,13 +75,15 @@
         <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
-        <checkstyle.version>14.4.0</checkstyle.version>
+        <checkstyle.version>14.5.0</checkstyle.version>
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
         <pitest-maven.version>1.30.2</pitest-maven.version>
         <pitest-junit5-plugin.version>1.2.3</pitest-junit5-plugin.version>
-        <build-helper-maven-plugin.version>3.8.0</build-helper-maven-plugin.version>
+        <build-helper-maven-plugin.version>3.9.0</build-helper-maven-plugin.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <maven-pmd-plugin.version>3.28.0</maven-pmd-plugin.version>
+        <!-- The PMD engine; the plugin bundles an older one (7.17.0). -->
+        <pmd.version>7.30.0</pmd.version>
         <error-prone.version>2.53.0</error-prone.version>
         <dependency-check-maven.version>13.0.0</dependency-check-maven.version>
         <revapi-maven-plugin.version>0.15.1</revapi-maven-plugin.version>
@@ -246,9 +249,36 @@
                     <version>${spotbugs-maven-plugin.version}</version>
                 </plugin>
                 <plugin>
+                    <groupId>org.graalvm.buildtools</groupId>
+                    <artifactId>native-maven-plugin</artifactId>
+                    <version>${native-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-pmd-plugin</artifactId>
                     <version>${maven-pmd-plugin.version}</version>
+                    <dependencies>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-core</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-java</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-javascript</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                        <dependency>
+                            <groupId>net.sourceforge.pmd</groupId>
+                            <artifactId>pmd-jsp</artifactId>
+                            <version>${pmd.version}</version>
+                        </dependency>
+                    </dependencies>
                 </plugin>
                 <plugin>
                     <groupId>org.owasp</groupId>
@@ -290,11 +320,6 @@
                             <version>${checkstyle.version}</version>
                         </dependency>
                     </dependencies>
-                </plugin>
-                <plugin>
-                    <groupId>org.graalvm.buildtools</groupId>
-                    <artifactId>native-maven-plugin</artifactId>
-                    <version>${native-maven-plugin.version}</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -685,7 +710,8 @@
                                 <configuration>
                                     <executable>${java.home}/bin/java</executable>
                                     <classpathScope>test</classpathScope>
-                                    <commandlineArgs>-classpath %classpath org.openjdk.jmh.Main ${jmh.args}</commandlineArgs>
+                                    <commandlineArgs>-classpath %classpath org.openjdk.jmh.Main ${jmh.args}
+                                    </commandlineArgs>
                                 </configuration>
                             </execution>
                         </executions>
@@ -699,6 +725,9 @@
              templates are smaller and are listed in the audit report). Any finding fails the build. -->
         <profile>
             <id>analysis</id>
+            <properties>
+                <pmd.jdk.home>${java.home}</pmd.jdk.home>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
@@ -721,6 +750,75 @@
                     </plugin>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>pmd-classpath</id>
+                                <phase>prepare-package</phase>
+                                <goals>
+                                    <goal>build-classpath</goal>
+                                </goals>
+                                <configuration>
+                                    <includeScope>compile</includeScope>
+                                    <outputProperty>pmd.project.classpath</outputProperty>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <!-- Pass the runtime image explicitly so PMD can resolve JDK classes. -->
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <dependencies>
+                            <dependency>
+                                <groupId>net.sourceforge.pmd</groupId>
+                                <artifactId>pmd-cli</artifactId>
+                                <version>${pmd.version}</version>
+                            </dependency>
+                            <dependency>
+                                <groupId>net.sourceforge.pmd</groupId>
+                                <artifactId>pmd-java</artifactId>
+                                <version>${pmd.version}</version>
+                            </dependency>
+                        </dependencies>
+                        <executions>
+                            <execution>
+                                <id>pmd</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>java</goal>
+                                </goals>
+                                <configuration>
+                                    <mainClass>net.sourceforge.pmd.cli.PmdCli</mainClass>
+                                    <includePluginDependencies>true</includePluginDependencies>
+                                    <includeProjectDependencies>false</includeProjectDependencies>
+                                    <blockSystemExit>true</blockSystemExit>
+                                    <arguments>
+                                        <argument>check</argument>
+                                        <argument>--dir</argument>
+                                        <argument>${project.build.sourceDirectory}</argument>
+                                        <argument>--rulesets</argument>
+                                        <argument>${project.basedir}/pmd-ruleset.xml</argument>
+                                        <argument>--use-version</argument>
+                                        <argument>java-${maven.compiler.release}</argument>
+                                        <argument>--aux-classpath</argument>
+                                        <argument>
+                                            ${pmd.jdk.home}/lib/jrt-fs.jar${path.separator}${project.build.outputDirectory}${path.separator}${pmd.project.classpath}
+                                        </argument>
+                                        <argument>--cache</argument>
+                                        <argument>${project.build.directory}/pmd.cache</argument>
+                                        <argument>--format</argument>
+                                        <argument>xml</argument>
+                                        <argument>--report-file</argument>
+                                        <argument>${project.build.directory}/pmd.xml</argument>
+                                        <argument>--no-progress</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-pmd-plugin</artifactId>
                         <configuration>
                             <rulesets>
@@ -733,10 +831,9 @@
                         </configuration>
                         <executions>
                             <execution>
-                                <id>pmd</id>
+                                <id>cpd</id>
                                 <phase>verify</phase>
                                 <goals>
-                                    <goal>check</goal>
                                     <goal>cpd-check</goal>
                                 </goals>
                             </execution>
@@ -767,7 +864,11 @@
                                      code documents its use of the system zone (JavaTimeDefaultTimeZone); and
                                      GeoJsonObject#equals compares classes so that a Point never equals a LineString
                                      (EqualsGetClass). -->
-                                <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -Xep:ReferenceEquality:OFF -Xep:IdentityHashMapUsage:OFF -Xep:ThreadLocalUsage:OFF -Xep:ArrayRecordComponent:OFF -Xep:JavaTimeDefaultTimeZone:OFF -Xep:EqualsGetClass:OFF</arg>
+                                <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -Xep:ReferenceEquality:OFF
+                                    -Xep:IdentityHashMapUsage:OFF -Xep:ThreadLocalUsage:OFF
+                                    -Xep:ArrayRecordComponent:OFF -Xep:JavaTimeDefaultTimeZone:OFF
+                                    -Xep:EqualsGetClass:OFF
+                                </arg>
                                 <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED</arg>
                                 <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
                                 <arg>-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
